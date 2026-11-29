@@ -36,6 +36,11 @@ export const users = pgTable(
     totpLastUsedStep: integer('totp_last_used_step'),
     failedLoginCount: integer('failed_login_count').notNull().default(0),
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    /**
+     * Set on accounts created for someone else (e.g. by a Plane import) with a temporary password.
+     * Until the owner picks their own password, the account can do nothing but change it.
+     */
+    mustChangePassword: boolean('must_change_password').notNull().default(false),
     ...timestamps,
   },
   (t) => [uniqueIndex('users_username_key').on(t.username)],
@@ -78,7 +83,7 @@ export const recoveryCodes = pgTable(
   ],
 );
 
-export const columnIntent = pgEnum('column_intent', ['none', 'primary', 'success', 'warning', 'danger']);
+export const columnColors = ['gray', 'red', 'rose', 'orange', 'gold', 'green', 'teal', 'blue', 'indigo', 'violet'] as const;
 export const shareRole = pgEnum('share_role', ['viewer', 'commenter', 'editor']);
 export const linkAccess = pgEnum('link_access', ['restricted', 'anyone']);
 
@@ -141,7 +146,10 @@ export const boardColumns = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
-    intent: columnIntent('intent').notNull().default('none'),
+    /** One of columnColors. */
+    color: text('color').$type<(typeof columnColors)[number]>().notNull().default('gray'),
+    /** Blueprint icon name shown with the column, or null for the default for its color. */
+    icon: text('icon'),
     position: integer('position').notNull().default(0),
     ...timestamps,
   },
@@ -150,12 +158,16 @@ export const boardColumns = pgTable(
 
 /** What a new project starts with. */
 export const defaultBoardColumns = [
-  { title: 'Backlog', intent: 'none' },
-  { title: 'To do', intent: 'none' },
-  { title: 'In progress', intent: 'primary' },
-  { title: 'In review', intent: 'warning' },
-  { title: 'Done', intent: 'success' },
+  { title: 'Backlog', color: 'gray', icon: 'inbox' },
+  { title: 'To do', color: 'gray', icon: 'circle' },
+  { title: 'In progress', color: 'blue', icon: 'time' },
+  { title: 'In review', color: 'orange', icon: 'eye-open' },
+  { title: 'Done', color: 'green', icon: 'tick-circle' },
 ] as const;
+
+/** Task urgency, from least to most urgent. Matches Plane's priorities (Plane's "none" becomes low). */
+export const taskUrgencies = ['low', 'medium', 'high', 'urgent'] as const;
+export type TaskUrgency = (typeof taskUrgencies)[number];
 
 export type ChecklistItem = { id: string; title: string; done: boolean };
 
@@ -174,19 +186,34 @@ export const tasks = pgTable(
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
     labels: text('labels').notNull().default(''),
-    /** Must be the project owner or an accepted member; cleared when they leave the project. */
-    assigneeId: uuid('assignee_id').references(() => users.id, { onDelete: 'set null' }),
     /** YYYY-MM-DD or empty. */
     dueDate: text('due_date').notNull().default(''),
+    /** One of taskUrgencies. */
+    urgency: text('urgency').$type<TaskUrgency>().notNull().default('low'),
     moduleId: uuid('module_id').references(() => modules.id, { onDelete: 'set null' }),
     checklist: jsonb('checklist').$type<ChecklistItem[]>().notNull().default([]),
     ...timestamps,
   },
-  (t) => [
-    index('tasks_project_id_idx').on(t.projectId),
-    index('tasks_assignee_id_idx').on(t.assigneeId),
-    index('tasks_column_id_idx').on(t.columnId),
-  ],
+  (t) => [index('tasks_project_id_idx').on(t.projectId), index('tasks_column_id_idx').on(t.columnId)],
+);
+
+/**
+ * Who a task is assigned to. Edits only assign the owner or accepted members. An import may also
+ * assign someone whose invitation is still pending: that row stays hidden until they accept, and
+ * is deleted if they decline or are removed.
+ */
+export const taskAssignees = pgTable(
+  'task_assignees',
+  {
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.userId] }), index('task_assignees_user_id_idx').on(t.userId)],
 );
 
 export const intakeItems = pgTable(

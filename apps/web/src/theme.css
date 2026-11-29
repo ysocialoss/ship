@@ -1,33 +1,38 @@
 /*
- * Neutral theme for Blueprint. Loaded after Blueprint's CSS: it swaps the blue-tinted grays for
- * true neutrals, makes "primary" near-black (near-white in dark mode), and softens radii and
- * shadows. Status colors (success, warning, danger) stay colored.
+ * Neutral theme for Blueprint, matching shadcn/ui's "neutral" palette. Loaded after Blueprint's
+ * CSS: it swaps the blue-tinted grays for shadcn's neutrals, makes "primary" near-black
+ * (near-white in dark mode), and softens radii and shadows. Status colors stay colored.
+ *
+ * shadcn neutral, light / dark:
+ *   background #ffffff / #0a0a0a      card, popover #ffffff / #171717
+ *   accent, muted #f5f5f5 / #262626   muted text #737373 / #a1a1a1
+ *   border #e5e5e5 / white 10%        input #e5e5e5 / white 15%      ring #a1a1a1 / #737373
  */
 
 :root {
   /* Neutral grays, same slots as Blueprint's palette so every component picks them up. */
-  --bp-palette-black: #0a0a0a;
-  --bp-palette-dark-gray-1: #111111;
+  --bp-palette-black: #000000;
+  --bp-palette-dark-gray-1: #0a0a0a;
   --bp-palette-dark-gray-2: #171717;
-  --bp-palette-dark-gray-3: #1f1f1f;
-  --bp-palette-dark-gray-4: #2a2a2a;
-  --bp-palette-dark-gray-5: #383838;
-  --bp-palette-gray-1: #5c5c5c;
+  --bp-palette-dark-gray-3: #262626;
+  --bp-palette-dark-gray-4: #2e2e2e;
+  --bp-palette-dark-gray-5: #404040;
+  --bp-palette-gray-1: #525252;
   --bp-palette-gray-2: #737373;
   --bp-palette-gray-3: #8a8a8a;
-  --bp-palette-gray-4: #a3a3a3;
+  --bp-palette-gray-4: #a1a1a1;
   --bp-palette-gray-5: #c4c4c4;
   --bp-palette-light-gray-1: #d4d4d4;
   --bp-palette-light-gray-2: #e5e5e5;
   --bp-palette-light-gray-3: #ebebeb;
-  --bp-palette-light-gray-4: #f0f0f0;
-  --bp-palette-light-gray-5: #f7f7f7;
+  --bp-palette-light-gray-4: #f5f5f5;
+  --bp-palette-light-gray-5: #fafafa;
 
   --bp-intent-primary-rest: #171717;
   --bp-intent-primary-hover: #2e2e2e;
-  --bp-intent-primary-active: #000000;
-  --bp-intent-primary-disabled: #a3a3a3;
-  --bp-intent-primary-foreground: #ffffff;
+  --bp-intent-primary-active: #0a0a0a;
+  --bp-intent-primary-disabled: #a1a1a1;
+  --bp-intent-primary-foreground: #fafafa;
 
   --bp-intent-success-rest: #15803d;
   --bp-intent-success-hover: #166534;
@@ -43,63 +48,75 @@
   --bp-surface-background-color-default-hover: #f5f5f5;
   --bp-surface-background-color-default-active: #ebebeb;
   --bp-surface-background-color-default-disabled: #fafafa;
-  --bp-surface-border-color-default: rgb(0 0 0 / 0.08);
-  --bp-surface-border-color-strong: rgb(0 0 0 / 0.14);
+  --bp-surface-border-color-default: #e5e5e5;
+  --bp-surface-border-color-strong: #e5e5e5;
   --bp-surface-border-radius: 8px;
-  --bp-surface-shadow-0: 0 0 0 1px rgb(0 0 0 / 0.08);
-  --bp-surface-shadow-1: 0 0 0 1px rgb(0 0 0 / 0.07), 0 1px 2px rgb(0 0 0 / 0.05);
-  --bp-surface-shadow-2: 0 0 0 1px rgb(0 0 0 / 0.07), 0 4px 12px -2px rgb(0 0 0 / 0.08);
-  --bp-surface-shadow-3: 0 0 0 1px rgb(0 0 0 / 0.07), 0 12px 32px -8px rgb(0 0 0 / 0.16);
-  --bp-surface-shadow-4: 0 0 0 1px rgb(0 0 0 / 0.07), 0 24px 48px -12px rgb(0 0 0 / 0.25);
+  /* shadcn's shadow-xs / sm / md / lg / xl, each with a 1px border ring. */
+  --bp-surface-shadow-0: 0 0 0 1px #e5e5e5;
+  --bp-surface-shadow-1: 0 0 0 1px #e5e5e5, 0 1px 2px rgb(0 0 0 / 0.05);
+  --bp-surface-shadow-2: 0 0 0 1px #e5e5e5, 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --bp-surface-shadow-3: 0 0 0 1px #e5e5e5, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --bp-surface-shadow-4: 0 0 0 1px #e5e5e5, 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 
   --bp-typography-family-default: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --bp-typography-weight-bold: 600;
   --bp-typography-line-height-default: 1.4;
-  --bp-typography-color-default-rest: #171717;
+  --bp-typography-color-default-rest: #0a0a0a;
   --bp-typography-color-default-hover: #0a0a0a;
-  --bp-typography-color-muted: #5c5c5c;
+  --bp-typography-color-muted: #737373;
   --bp-typography-color-primary-rest: #171717;
   --bp-typography-color-primary-hover: #0a0a0a;
   --bp-typography-color-primary-active: #000000;
 
-  --bp-emphasis-focus-color: #a3a3a3;
+  --bp-emphasis-focus-color: #a1a1a1;
   --bp-emphasis-transition-duration: 120ms;
 
   /* Shared by the app's own CSS. */
+  --app-background: #ffffff;
   --app-border: #e5e5e5;
   --app-accent: var(--bp-intent-primary-rest);
+
+  /* Scrollbars: thin + neutral, themed; transparent track. */
+  --scrollbar-thumb: var(--bp-palette-gray-3);
+  --scrollbar-thumb-hover: var(--bp-palette-gray-1);
+  --scrollbar-track: transparent;
+  --scrollbar-size: 8px;
 }
 
 .bp6-dark,
 [data-bp-color-scheme='dark'] {
-  --bp-intent-primary-rest: #f5f5f5;
-  --bp-intent-primary-hover: #e5e5e5;
-  --bp-intent-primary-active: #d4d4d4;
-  --bp-intent-primary-disabled: #525252;
-  --bp-intent-primary-foreground: #0a0a0a;
+  --bp-intent-primary-rest: #e5e5e5;
+  --bp-intent-primary-hover: #d4d4d4;
+  --bp-intent-primary-active: #c4c4c4;
+  --bp-intent-primary-disabled: #404040;
+  --bp-intent-primary-foreground: #171717;
 
   --bp-surface-background-color-default-rest: #171717;
-  --bp-surface-background-color-default-hover: #1f1f1f;
-  --bp-surface-background-color-default-active: #2a2a2a;
+  --bp-surface-background-color-default-hover: #262626;
+  --bp-surface-background-color-default-active: #2e2e2e;
   --bp-surface-background-color-default-disabled: #171717;
-  --bp-surface-border-color-default: rgb(255 255 255 / 0.08);
-  --bp-surface-border-color-strong: rgb(255 255 255 / 0.14);
-  --bp-surface-shadow-0: inset 0 0 0 1px rgb(255 255 255 / 0.08);
-  --bp-surface-shadow-1: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.4);
-  --bp-surface-shadow-2: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 4px 12px -2px rgb(0 0 0 / 0.5);
-  --bp-surface-shadow-3: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 12px 32px -8px rgb(0 0 0 / 0.6);
-  --bp-surface-shadow-4: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 48px -12px rgb(0 0 0 / 0.7);
+  --bp-surface-border-color-default: rgb(255 255 255 / 0.1);
+  --bp-surface-border-color-strong: rgb(255 255 255 / 0.15);
+  --bp-surface-shadow-0: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  --bp-surface-shadow-1: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 1px 2px rgb(0 0 0 / 0.3);
+  --bp-surface-shadow-2: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 4px 6px -1px rgb(0 0 0 / 0.3), 0 2px 4px -2px rgb(0 0 0 / 0.3);
+  --bp-surface-shadow-3: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 10px 15px -3px rgb(0 0 0 / 0.35), 0 4px 6px -4px rgb(0 0 0 / 0.35);
+  --bp-surface-shadow-4: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 20px 25px -5px rgb(0 0 0 / 0.4), 0 8px 10px -6px rgb(0 0 0 / 0.4);
 
   --bp-typography-color-default-rest: #fafafa;
-  --bp-typography-color-default-hover: #ffffff;
-  --bp-typography-color-muted: #a3a3a3;
+  --bp-typography-color-default-hover: #fafafa;
+  --bp-typography-color-muted: #a1a1a1;
   --bp-typography-color-primary-rest: #fafafa;
-  --bp-typography-color-primary-hover: #ffffff;
+  --bp-typography-color-primary-hover: #fafafa;
   --bp-typography-color-primary-active: #e5e5e5;
 
   --bp-emphasis-focus-color: #737373;
 
-  --app-border: #262626;
+  --app-background: #0a0a0a;
+  --app-border: rgb(255 255 255 / 0.1);
+
+  --scrollbar-thumb: rgb(255 255 255 / 0.25);
+  --scrollbar-thumb-hover: rgb(255 255 255 / 0.45);
 }
 
 body {
@@ -108,17 +125,50 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Colored tags stay colored: the "Blue" column color is a choice, not the theme accent. */
-.bp6-tag.bp6-intent-primary {
-  --bp-intent-primary-rest: var(--bp-palette-blue-3);
-  --bp-intent-primary-hover: var(--bp-palette-blue-2);
-  --bp-intent-primary-active: var(--bp-palette-blue-1);
-  --bp-intent-primary-foreground: #ffffff;
-  --bp-typography-color-primary-rest: var(--bp-palette-blue-2);
+/* The document itself never scrolls and shows no scrollbar; the app shell is viewport-locked. */
+html,
+body {
+  height: 100%;
+  overflow: hidden; /* no page scrolling */
+  overscroll-behavior: none; /* no pull-to-refresh, rubber-banding, or scroll chaining */
 }
 
-.bp6-dark .bp6-tag.bp6-intent-primary {
-  --bp-typography-color-primary-rest: var(--bp-palette-blue-5);
+#root {
+  height: 100%;
+}
+
+/* Scrollbars: thinner + themed. `scrollbar-color` (Firefox/modern); ::-webkit-scrollbar fallback. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--scrollbar-track);
 }
 
 /* Text colors Blueprint hardcodes instead of reading from tokens. */
@@ -176,6 +226,16 @@ h1.bp6-heading {
   font-weight: 500;
 }
 
+/* shadcn dims a disabled primary button instead of graying it out. */
+.bp6-button.bp6-intent-primary:disabled,
+.bp6-button.bp6-intent-primary.bp6-disabled,
+.bp6-dark .bp6-button.bp6-intent-primary:disabled,
+.bp6-dark .bp6-button.bp6-intent-primary.bp6-disabled {
+  background-color: var(--bp-intent-primary-rest);
+  color: var(--bp-intent-primary-foreground);
+  opacity: 0.5;
+}
+
 .bp6-button .bp6-icon {
   color: inherit;
 }
@@ -200,6 +260,12 @@ h1.bp6-heading {
 }
 
 /* Surfaces */
+.bp6-card,
+.bp6-dark .bp6-card,
+.bp6-card.bp6-dark {
+  background: var(--bp-surface-background-color-default-rest);
+}
+
 .bp6-dialog,
 .bp6-dark .bp6-dialog,
 .bp6-dialog.bp6-dark {
@@ -228,25 +294,89 @@ h1.bp6-heading {
 }
 
 .bp6-overlay-backdrop {
-  background-color: rgb(0 0 0 / 0.45);
+  background-color: rgb(0 0 0 / 0.5);
 }
 
+/* Popovers are portaled, so in dark mode they carry .bp6-dark themselves: match both forms. */
 .bp6-popover,
-.bp6-dark .bp6-popover {
+.bp6-dark .bp6-popover,
+.bp6-popover.bp6-dark {
   border-radius: 10px;
   box-shadow: var(--bp-surface-shadow-3);
 }
 
 .bp6-popover .bp6-popover-content,
 .bp6-dark .bp6-popover .bp6-popover-content,
+.bp6-popover.bp6-dark .bp6-popover-content,
 .bp6-menu,
 .bp6-dark .bp6-menu {
   border-radius: 10px;
   background: var(--bp-surface-background-color-default-rest);
+  color: var(--bp-typography-color-default-rest);
+}
+
+/* shadcn menus and popovers have no arrow. */
+.bp6-popover:not(.bp6-tooltip) .bp6-popover-arrow {
+  display: none;
+}
+
+/* Tooltip: shadcn's inverted chip (primary background, primary-foreground text). */
+.bp6-tooltip,
+.bp6-dark .bp6-tooltip,
+.bp6-tooltip.bp6-dark {
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.bp6-tooltip .bp6-popover-content,
+.bp6-dark .bp6-tooltip .bp6-popover-content,
+.bp6-tooltip.bp6-dark .bp6-popover-content {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--bp-intent-primary-rest);
+  color: var(--bp-intent-primary-foreground);
+  font-size: 12px;
+}
+
+.bp6-tooltip .bp6-popover-content .bp6-icon,
+.bp6-tooltip.bp6-dark .bp6-popover-content .bp6-icon {
+  color: inherit;
+}
+
+.bp6-tooltip .bp6-popover-arrow::before,
+.bp6-tooltip.bp6-dark .bp6-popover-arrow::before {
+  box-shadow: none;
+}
+
+.bp6-tooltip .bp6-popover-arrow-border,
+.bp6-tooltip.bp6-dark .bp6-popover-arrow-border {
+  fill: transparent;
+}
+
+.bp6-tooltip .bp6-popover-arrow-fill,
+.bp6-dark .bp6-tooltip .bp6-popover-arrow-fill,
+.bp6-tooltip.bp6-dark .bp6-popover-arrow-fill {
+  fill: var(--bp-intent-primary-rest);
 }
 
 .bp6-menu-item {
   border-radius: 6px;
+}
+
+.bp6-menu-item:hover,
+.bp6-dark .bp6-menu-item:hover {
+  background-color: var(--bp-surface-background-color-default-hover);
+}
+
+/* Focused menu items get shadcn's accent fill instead of an outline ring. */
+.bp6-menu-item:focus,
+.bp6-dark .bp6-menu-item:focus {
+  outline: none;
+}
+
+.bp6-menu-item:focus-visible,
+.bp6-dark .bp6-menu-item:focus-visible {
+  background-color: var(--bp-surface-background-color-default-hover);
 }
 
 .bp6-menu-divider,
@@ -263,7 +393,7 @@ h1.bp6-heading {
 .bp6-navbar,
 .bp6-dark .bp6-navbar,
 .bp6-navbar.bp6-dark {
-  background-color: var(--bp-surface-background-color-default-rest);
+  background-color: var(--app-background);
   box-shadow: 0 1px 0 var(--app-border);
 }
 
@@ -325,6 +455,65 @@ a:not(.bp6-menu-item):not(.bp6-button) {
   outline-color: var(--bp-emphasis-focus-color);
 }
 
+
+
+/* Blueprint caps select menus at 300px, which hid the end of longer action menus. */
+.bp6-select-popover .bp6-menu {
+  max-height: min(70vh, 560px);
+}
+
+/* @blueprintjs/datetime: date picker, date range picker and time picker. */
+.bp6-datepicker-content .rdp,
+.bp6-dark .bp6-datepicker-content .rdp {
+  --rdp-accent-color: var(--bp-intent-primary-rest);
+  --rdp-accent-color-dark: var(--bp-intent-primary-active);
+  --rdp-background-color: var(--bp-surface-background-color-default-hover);
+  --rdp-background-color-dark: var(--bp-surface-background-color-default-hover);
+  --rdp-selected-color: var(--bp-intent-primary-foreground);
+  --rdp-outline: 2px solid var(--bp-emphasis-focus-color);
+}
+
+.bp6-datepicker,
+.bp6-dark .bp6-datepicker {
+  background: var(--bp-surface-background-color-default-rest);
+  border-radius: 10px;
+}
+
+.bp6-datepicker .rdp-caption,
+.bp6-dark .bp6-datepicker .rdp-caption,
+.bp6-dark .bp6-datepicker .bp6-datepicker-footer {
+  border-color: var(--bp-surface-border-color-default);
+}
+
+.bp6-datepicker .rdp-weeknumber,
+.bp6-dark .bp6-datepicker .rdp-week-number {
+  color: var(--bp-typography-color-muted);
+}
+
+.bp6-datepicker .rdp-day {
+  border-radius: 6px;
+}
+
+.bp6-datepicker .rdp-day.rdp-day_outside,
+.bp6-datepicker .rdp-day.rdp-day_disabled,
+.bp6-dark .bp6-datepicker .rdp-day.rdp-day_outside,
+.bp6-dark .bp6-datepicker .rdp-day.rdp-day_disabled {
+  color: var(--bp-typography-color-default-disabled);
+}
+
+.bp6-datepicker .rdp-day:not([disabled], .rdp-day_selected):hover,
+.bp6-datepicker .rdp-day:not([disabled], .rdp-day_selected):focus,
+.bp6-dark .bp6-datepicker .rdp-day:not([disabled], .rdp-day_selected):hover,
+.bp6-dark .bp6-datepicker .rdp-day:not([disabled], .rdp-day_selected):focus {
+  background: var(--bp-surface-background-color-default-hover);
+  color: var(--bp-typography-color-default-rest);
+}
+
+.bp6-datepicker .rdp-day:not([disabled], .rdp-day_selected):active,
+.bp6-dark .bp6-datepicker .rdp-day:not([disabled], .rdp-day_selected):active {
+  background: var(--bp-surface-background-color-default-active);
+}
+
 .bp6-datepicker .rdp-day.rdp-day_selected,
 .bp6-dark .bp6-datepicker .rdp-day.rdp-day_selected {
   background-color: var(--bp-intent-primary-rest);
@@ -334,4 +523,97 @@ a:not(.bp6-menu-item):not(.bp6-button) {
 .bp6-datepicker .rdp-day.rdp-day_selected:hover,
 .bp6-dark .bp6-datepicker .rdp-day.rdp-day_selected:hover {
   background-color: var(--bp-intent-primary-hover);
+  color: var(--bp-intent-primary-foreground);
+}
+
+.bp6-datepicker .rdp-day.rdp-day_selected:active,
+.bp6-dark .bp6-datepicker .rdp-day.rdp-day_selected:active {
+  background-color: var(--bp-intent-primary-active);
+}
+
+.bp6-datepicker.bp6-datepicker-highlight-current-day .rdp-day.rdp-day_today,
+.bp6-daterangepicker.bp6-datepicker-highlight-current-day .rdp-day.rdp-day_today,
+.bp6-dark .bp6-datepicker.bp6-datepicker-highlight-current-day .rdp-day.rdp-day_today,
+.bp6-dark .bp6-daterangepicker.bp6-datepicker-highlight-current-day .rdp-day.rdp-day_today {
+  border-color: var(--bp-surface-border-color-strong);
+}
+
+.bp6-daterangepicker.bp6-datepicker .rdp-day_hovered:not(.rdp-day_selected),
+.bp6-daterangepicker.bp6-datepicker .rdp-day_range_middle,
+.bp6-daterangepicker.bp6-datepicker .rdp-day_range_middle:hover,
+.bp6-dark .bp6-daterangepicker.bp6-datepicker .rdp-day_hovered,
+.bp6-dark .bp6-daterangepicker.bp6-datepicker .rdp-day_range_middle,
+.bp6-dark .bp6-daterangepicker.bp6-datepicker .rdp-day_range_middle:hover {
+  color: var(--bp-typography-color-default-rest);
+}
+
+.bp6-daterangepicker.bp6-datepicker .rdp-day_hovered:not(.rdp-day_selected):not(.rdp-day_range_start, .rdp-day_range_end),
+.bp6-daterangepicker.bp6-datepicker .rdp-day_range_middle,
+.bp6-dark .bp6-daterangepicker.bp6-datepicker .rdp-day_hovered:not(.rdp-day_selected, .rdp-day_range_start, .rdp-day_range_end),
+.bp6-dark .bp6-daterangepicker.bp6-datepicker .rdp-day_range_middle {
+  background-color: var(--bp-surface-background-color-default-active);
+}
+
+.bp6-daterangepicker.bp6-datepicker .rdp-day_range_middle:hover,
+.bp6-dark .bp6-daterangepicker.bp6-datepicker .rdp-day_range_middle:hover {
+  background-color: var(--bp-surface-border-color-strong);
+}
+
+.bp6-timepicker .bp6-timepicker-arrow-button,
+.bp6-timepicker .bp6-timepicker-divider-text,
+.bp6-dark .bp6-timepicker .bp6-timepicker-arrow-button,
+.bp6-dark .bp6-timepicker .bp6-timepicker-divider-text {
+  color: var(--bp-typography-color-muted);
+}
+
+.bp6-timepicker .bp6-timepicker-arrow-button:hover,
+.bp6-timepicker .bp6-timepicker-input,
+.bp6-dark .bp6-timepicker .bp6-timepicker-arrow-button:hover,
+.bp6-dark .bp6-timepicker .bp6-timepicker-input {
+  color: var(--bp-typography-color-default-rest);
+}
+
+.bp6-timepicker .bp6-timepicker-input-row,
+.bp6-dark .bp6-timepicker .bp6-timepicker-input-row {
+  border-radius: 8px;
+  background: var(--bp-surface-background-color-default-rest);
+  box-shadow: inset 0 0 0 1px var(--bp-surface-border-color-strong);
+}
+
+.bp6-timepicker .bp6-timepicker-input:focus,
+.bp6-timepicker .bp6-timepicker-input.bp6-intent-primary:focus,
+.bp6-dark .bp6-timepicker .bp6-timepicker-input.bp6-intent-primary:focus {
+  box-shadow: inset 0 0 0 1px var(--bp-palette-gray-3);
+}
+
+.bp6-timepicker .bp6-timepicker-input.bp6-intent-primary[readonly],
+.bp6-dark .bp6-timepicker .bp6-timepicker-input.bp6-intent-primary[readonly] {
+  box-shadow: inset 0 0 0 1px var(--bp-intent-primary-rest);
+}
+
+.bp6-timepicker.bp6-disabled .bp6-timepicker-input,
+.bp6-timepicker.bp6-disabled .bp6-timepicker-divider-text,
+.bp6-timepicker.bp6-disabled .bp6-timepicker-arrow-button,
+.bp6-dark .bp6-timepicker.bp6-disabled .bp6-timepicker-input,
+.bp6-dark .bp6-timepicker.bp6-disabled .bp6-timepicker-divider-text,
+.bp6-dark .bp6-timepicker.bp6-disabled .bp6-timepicker-arrow-button {
+  color: var(--bp-typography-color-default-disabled);
+}
+
+/* @blueprintjs/select: Omnibar. (Select, Suggest and MultiSelect render core menus, themed above.) */
+.bp6-omnibar,
+.bp6-dark .bp6-omnibar,
+.bp6-omnibar.bp6-dark {
+  border-radius: 12px;
+  background-color: var(--bp-surface-background-color-default-rest);
+  box-shadow: var(--bp-surface-shadow-4);
+}
+
+.bp6-omnibar .bp6-menu,
+.bp6-dark .bp6-omnibar .bp6-menu {
+  box-shadow: inset 0 1px 0 var(--bp-surface-border-color-default);
+}
+
+.bp6-omnibar-overlay .bp6-overlay-backdrop {
+  background-color: rgb(0 0 0 / 0.5);
 }

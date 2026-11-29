@@ -1,17 +1,26 @@
 .app-shell {
   min-height: 100dvh;
-  background-color: var(--bp-palette-white);
+  background-color: var(--app-background);
   color-scheme: light;
 }
 
+/* Lock the app to the viewport: no document scrolling, no page scrollbar. */
+.app-shell:not(.auth-page) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .app-shell.bp6-dark {
-  background-color: var(--bp-palette-dark-gray-1);
+  background-color: var(--app-background);
   color-scheme: dark;
 }
 
 .board {
   --lane-background: var(--bp-palette-light-gray-5);
-  --lane-border: var(--bp-palette-light-gray-2);
+  --lane-border: var(--app-border);
   --card-hover: var(--bp-palette-light-gray-5);
   --card-focus: var(--app-accent);
   padding: 24px clamp(12px, 3vw, 32px);
@@ -19,8 +28,8 @@
 
 .bp6-dark .board {
   --lane-background: var(--bp-palette-dark-gray-2);
-  --lane-border: var(--bp-palette-dark-gray-4);
-  --card-hover: var(--bp-palette-dark-gray-4);
+  --lane-border: var(--app-border);
+  --card-hover: var(--bp-palette-dark-gray-3);
 }
 
 .board-lanes {
@@ -191,9 +200,20 @@
 }
 
 .composer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer-actions .bp6-button {
+  min-height: 30px;
+  white-space: nowrap;
+}
+
+.composer-actions .bp6-button.bp6-intent-primary {
+  min-width: 0;
+  overflow: hidden;
 }
 
 .board-announcement {
@@ -240,8 +260,9 @@
 .composer-shortcut {
   margin-inline-start: 4px;
   font: inherit;
-  font-size: 0.8em;
-  opacity: 0.75;
+  font-size: 0.75em;
+  font-weight: 500;
+  opacity: 0.6;
 }
 
 .board-drag-preview,
@@ -266,12 +287,12 @@
 .app-sidebar {
   padding: 8px;
   background: var(--bp-palette-light-gray-5);
-  border-block-end: 1px solid var(--bp-palette-light-gray-2);
+  border-block-end: 1px solid var(--app-border);
 }
 
 .bp6-dark .app-sidebar {
   background: var(--bp-palette-dark-gray-2);
-  border-color: var(--bp-palette-dark-gray-4);
+  border-color: var(--app-border);
 }
 
 .app-sidebar:not([hidden]) {
@@ -282,12 +303,12 @@
 .sidebar-footer {
   margin-block-start: auto;
   padding-block-start: 8px;
-  border-block-start: 1px solid var(--bp-palette-light-gray-2);
+  border-block-start: 1px solid var(--app-border);
 }
 
 .bp6-dark .sidebar-footer {
   position: relative;
-  border-color: var(--bp-palette-dark-gray-4);
+  border-color: var(--app-border);
 }
 
 .sidebar-profile,
@@ -387,7 +408,7 @@
 
   .app-sidebar {
     border-block-end: 0;
-    border-inline-end: 1px solid var(--bp-palette-light-gray-2);
+    border-inline-end: 1px solid var(--app-border);
   }
 
   .app-sidebar nav {
@@ -475,6 +496,15 @@
   padding: 24px;
 }
 
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block-end: 20px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
 .auth-card .bp6-tabs {
   margin-block-end: 20px;
 }
@@ -502,11 +532,11 @@
 /* Two-factor */
 .tfa-section {
   padding-block-start: 16px;
-  border-block-start: 1px solid var(--bp-palette-light-gray-2);
+  border-block-start: 1px solid var(--app-border);
 }
 
 .bp6-dark .tfa-section {
-  border-color: var(--bp-palette-dark-gray-4);
+  border-color: var(--app-border);
 }
 
 .tfa-heading.bp6-heading {
@@ -568,40 +598,252 @@
   line-height: 1.5;
 }
 
-.project-row {
+/* Projects dialog */
+
+.projects-dialog.bp6-dialog {
+  width: min(600px, calc(100vw - 32px));
+  padding-bottom: 0;
+}
+
+.projects-toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--app-border);
 }
 
-.project-row:hover {
-  background: var(--bp-palette-light-gray-4);
-}
-
-.bp6-dark .project-row:hover {
-  background: var(--bp-palette-dark-gray-3);
-}
-
-.project-row-main {
-  display: grid;
+.projects-search {
   flex: 1;
+  max-width: 320px;
+}
+
+.projects-dialog .projects-body {
+  max-height: min(60vh, 520px);
+  margin: 0;
+  padding: 8px 8px 12px;
+  overflow-y: auto;
+}
+
+.projects-section + .projects-section {
+  margin-top: 8px;
+}
+
+.projects-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 8px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bp-typography-color-muted);
+}
+
+.projects-count {
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.projects-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.projects-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.projects-row:hover,
+.projects-row:focus-within,
+.projects-row.is-editing {
+  background: var(--bp-surface-background-color-default-hover);
+}
+
+.projects-row.is-active {
+  background: var(--bp-surface-background-color-default-active);
+}
+
+.projects-row.is-removing {
+  background: color-mix(in srgb, var(--bp-intent-danger-rest) 10%, transparent);
+}
+
+.projects-row-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  outline-offset: 4px;
+}
+
+/* Beat the theme's global link underline. */
+.projects-dialog .projects-row a.projects-row-main,
+.projects-dialog .projects-row a.projects-row-main:hover {
   color: inherit;
   text-decoration: none;
 }
 
-.project-row-actions {
+/* Make the whole row clickable while keeping the action buttons on top. */
+.projects-row-main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.projects-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--bp-surface-background-color-default-active);
+  box-shadow: var(--bp-surface-shadow-0);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--bp-typography-color-default-rest);
+}
+
+.projects-row.is-active .projects-tile {
+  background: var(--bp-intent-primary-rest);
+  color: var(--bp-intent-primary-foreground);
+  box-shadow: none;
+}
+
+.projects-tile.is-danger {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bp-intent-danger-rest) 40%, transparent);
+  color: var(--bp-intent-danger-rest);
+}
+
+.projects-tile.is-danger .bp6-icon,
+.projects-tile.is-invite .bp6-icon {
+  color: inherit;
+}
+
+.projects-row-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.projects-row-name {
   display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.projects-row-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projects-current.bp6-tag {
+  flex: none;
+  min-height: 18px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+.projects-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.projects-row-meta .bp6-icon {
+  flex: none;
+  color: inherit;
+}
+
+.projects-row-actions {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
   gap: 4px;
 }
 
-.bp6-dialog .project-list {
-  gap: 2px;
-  margin-block-end: 12px;
+/* On pointer devices, row actions appear on hover or keyboard focus to keep the list calm. */
+@media (hover: hover) {
+  .projects-row-actions:not(.is-visible) {
+    opacity: 0;
+    transition: opacity var(--bp-emphasis-transition-duration);
+  }
+
+  .projects-row:hover .projects-row-actions,
+  .projects-row:focus-within .projects-row-actions,
+  .projects-row-actions:has(.bp6-popover-open) {
+    opacity: 1;
+  }
+}
+
+.projects-rename {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.projects-rename .bp6-input-group {
+  flex: 1;
+  min-width: 0;
+}
+
+.projects-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  text-align: center;
+}
+
+.projects-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 999px;
+  background: var(--bp-surface-background-color-default-hover);
+}
+
+.projects-empty .bp6-button {
+  margin-top: 10px;
+}
+
+@media (max-width: 480px) {
+  .projects-row {
+    flex-wrap: wrap;
+  }
+
+  .projects-row.is-invite .projects-row-actions,
+  .projects-row.is-removing .projects-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 
 .share-people {
@@ -655,16 +897,6 @@
   justify-self: start;
 }
 
-button.project-invite {
-  border: 0;
-  background: none;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
 .workspace-alert {
   margin: 12px 16px 0;
 }
@@ -714,4 +946,871 @@ button.project-invite {
 .board-add-column-trigger:focus-visible {
   outline: 2px solid var(--card-focus);
   outline-offset: 2px;
+}
+
+/* Card actions: revealed on hover or keyboard focus, always shown on touch screens. */
+.card-menu {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.board-card:hover .card-menu,
+.board-card:focus-within .card-menu,
+.card-menu:has(.bp6-popover-open) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .card-menu {
+    opacity: 1;
+  }
+}
+
+.board-card:has(.card-menu) .board-card-title {
+  padding-inline-end: 32px;
+}
+
+.lane-icon {
+  flex-shrink: 0;
+}
+
+
+.create-project-dialog.bp6-dialog {
+  width: 440px;
+  max-width: calc(100vw - 24px);
+  padding-block-end: 0;
+}
+
+.create-project-dialog .bp6-dialog-header {
+  padding-inline: 20px 12px;
+}
+
+.create-project-dialog .bp6-dialog-body {
+  margin: 0;
+  padding: 20px;
+}
+
+.create-project-dialog .bp6-dialog-body > p {
+  margin-block: 0 20px;
+}
+
+.create-project-dialog .bp6-form-group {
+  margin-block-end: 0;
+}
+
+.create-project-dialog .bp6-form-group label.bp6-label {
+  margin-block-end: 8px;
+  font-weight: 500;
+}
+
+.create-project-dialog .bp6-input {
+  height: 36px;
+  padding-inline: 12px;
+}
+
+.create-project-dialog .bp6-dialog-footer {
+  padding: 12px 20px;
+}
+
+.create-project-dialog .bp6-dialog-footer .bp6-button {
+  min-height: 36px;
+  padding-inline: 16px;
+}
+
+.icon-picker-dialog.bp6-dialog {
+  width: 440px;
+}
+
+.icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 4px;
+  max-height: 280px;
+  margin-top: 12px;
+  overflow-y: auto;
+}
+
+.icon-picker-none {
+  grid-column: span 2;
+}
+
+/* Column colors. Each sets --column-color; tags, header icons and swatches read it. */
+.column-color-gray {
+  --column-color: var(--bp-typography-color-muted);
+}
+
+.column-color-red {
+  --column-color: var(--bp-palette-red-2);
+}
+
+.bp6-dark .column-color-red {
+  --column-color: var(--bp-palette-red-5);
+}
+
+.column-color-rose {
+  --column-color: var(--bp-palette-rose-2);
+}
+
+.bp6-dark .column-color-rose {
+  --column-color: var(--bp-palette-rose-5);
+}
+
+.column-color-orange {
+  --column-color: var(--bp-palette-orange-2);
+}
+
+.bp6-dark .column-color-orange {
+  --column-color: var(--bp-palette-orange-5);
+}
+
+.column-color-gold {
+  --column-color: var(--bp-palette-gold-2);
+}
+
+.bp6-dark .column-color-gold {
+  --column-color: var(--bp-palette-gold-5);
+}
+
+.column-color-green {
+  --column-color: var(--bp-palette-green-2);
+}
+
+.bp6-dark .column-color-green {
+  --column-color: var(--bp-palette-green-5);
+}
+
+.column-color-teal {
+  --column-color: var(--bp-palette-turquoise-2);
+}
+
+.bp6-dark .column-color-teal {
+  --column-color: var(--bp-palette-turquoise-5);
+}
+
+.column-color-blue {
+  --column-color: var(--bp-palette-blue-2);
+}
+
+.bp6-dark .column-color-blue {
+  --column-color: var(--bp-palette-blue-5);
+}
+
+.column-color-indigo {
+  --column-color: var(--bp-palette-indigo-2);
+}
+
+.bp6-dark .column-color-indigo {
+  --column-color: var(--bp-palette-indigo-5);
+}
+
+.column-color-violet {
+  --column-color: var(--bp-palette-violet-2);
+}
+
+.bp6-dark .column-color-violet {
+  --column-color: var(--bp-palette-violet-5);
+}
+
+.column-tag.bp6-tag {
+  background-color: color-mix(in srgb, var(--column-color) 16%, transparent);
+  color: var(--column-color);
+}
+
+.column-tag.bp6-tag .bp6-icon,
+.lane-icon.bp6-icon {
+  color: var(--column-color);
+}
+
+.color-swatch {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  margin-block-start: 5px;
+  border-radius: 4px;
+  background-color: var(--column-color);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+
+/* Card dialog */
+.task-dialog.bp6-dialog {
+  width: 640px;
+}
+
+.task-dialog-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-typography-color-muted);
+}
+
+.task-details.bp6-dialog-body {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 20px 24px 24px;
+}
+
+.task-title-input {
+  width: 100%;
+  padding: 4px 8px;
+  margin-inline: -8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bp-typography-color-default-rest);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  resize: none;
+  field-sizing: content;
+  overflow-wrap: anywhere;
+}
+
+.task-title-input:hover,
+.task-inline-input:hover,
+.task-details .task-description-input.bp6-input:hover {
+  background: var(--bp-surface-background-color-default-hover);
+}
+
+.task-title-input:focus,
+.task-inline-input:focus {
+  outline: 2px solid var(--bp-emphasis-focus-color);
+  outline-offset: 0;
+  background: transparent;
+}
+
+.task-details .task-description-input.bp6-input {
+  min-height: 64px;
+  margin-inline: -8px;
+  padding: 6px 8px;
+  width: calc(100% + 16px);
+  box-shadow: none;
+  background: transparent;
+  line-height: 1.5;
+}
+
+.task-details .task-description-input.bp6-input:focus {
+  box-shadow: 0 0 0 2px var(--bp-emphasis-focus-color);
+  background: transparent;
+}
+
+.task-section {
+  margin-top: 20px;
+}
+
+.task-section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.task-section-heading {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.task-property {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: center;
+  min-height: 34px;
+  gap: 12px;
+}
+
+.task-property-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bp-typography-color-muted);
+}
+
+.task-property-value {
+  display: flex;
+  min-width: 0;
+}
+
+.task-property-value .bp6-button.bp6-minimal {
+  max-width: 100%;
+  padding-inline: 8px;
+}
+
+/* Pull dropdowns left so their text lines up with the plain-text values. */
+.task-property-value > .bp6-popover-target {
+  margin-inline-start: -8px;
+}
+
+.task-property-value .is-empty .bp6-button-text,
+.task-inline-input::placeholder,
+.task-date-input .bp6-input::placeholder {
+  color: var(--bp-typography-color-muted);
+}
+
+/* Same look as the account avatar in the sidebar, at menu size. */
+.task-avatar {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--bp-palette-gray-1);
+  background: var(--bp-palette-light-gray-3);
+}
+
+.bp6-dark .task-avatar {
+  color: var(--bp-palette-gray-4);
+  background: var(--bp-palette-dark-gray-4);
+}
+
+.task-avatar .bp6-icon {
+  color: inherit;
+}
+
+/* Blueprint clips the header title to one tight line, which cut the top off the column icon. */
+.task-dialog .bp6-dialog-header .bp6-heading {
+  display: flex;
+  align-items: center;
+  line-height: 20px;
+}
+
+.task-inline-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  margin-inline-start: -8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.task-date-input .bp6-input,
+.task-date-input .bp6-input:hover {
+  padding-inline: 8px;
+  box-shadow: none;
+  background: transparent;
+}
+
+.task-date-input .bp6-input:hover {
+  background: var(--bp-surface-background-color-default-hover);
+}
+
+.task-checklist-count {
+  font-size: 12px;
+}
+
+.task-checklist-progress.bp6-progress-bar {
+  height: 4px;
+  margin-bottom: 4px;
+}
+
+.task-details .task-checklist {
+  gap: 0;
+  margin: 4px 0;
+}
+
+.task-details .task-checklist li {
+  min-height: 32px;
+  padding-inline: 4px;
+  margin-inline: -4px;
+  border-radius: 6px;
+}
+
+.task-details .task-checklist li:hover {
+  background: var(--bp-surface-background-color-default-hover);
+}
+
+.task-checklist .is-done {
+  color: var(--bp-typography-color-muted);
+  text-decoration: line-through;
+}
+
+.task-checklist-remove {
+  opacity: 0;
+}
+
+.task-checklist li:hover .task-checklist-remove,
+.task-checklist-remove:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .task-checklist-remove {
+    opacity: 1;
+  }
+}
+
+.task-checklist-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bp-typography-color-muted);
+}
+
+.task-checklist-add .task-inline-input {
+  margin-inline-start: -4px;
+  padding-inline: 4px;
+}
+
+@media (max-width: 520px) {
+  .task-property {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+}
+
+.task-property-value .bp6-popover-target,
+.task-property-value .bp6-button {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.task-property-value .bp6-button-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-details .task-description-input.bp6-input {
+  resize: none;
+}
+
+/* Blueprint pulls dialog-header icons left and mutes them; the column crumb wants neither. */
+.task-dialog .task-dialog-crumb .lane-icon.bp6-icon {
+  margin: 0;
+  color: var(--column-color);
+}
+
+/* Brand: the monochrome SVG as a mask, so it takes the current text color */
+.ship-logo {
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  mask: url('/logos/Logo_Monochrome_v2.svg') center / contain no-repeat;
+}
+
+.ship-logo-lg {
+  width: 28px;
+  height: 28px;
+}
+
+.app-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Import from Plane ------------------------------------------------------- */
+
+.workspace-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plane-import-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.plane-import-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+}
+
+.plane-import-list .bp6-checkbox:last-child {
+  margin-bottom: 0;
+}
+
+.plane-import-tag {
+  margin-left: 8px;
+}
+
+.plane-import-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.plane-import-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  min-width: 0;
+}
+
+.plane-import-row .bp6-text-muted {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.plane-import-overall {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.plane-import-detail {
+  margin-top: 6px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plane-import-row a {
+  white-space: nowrap;
+}
+
+.sidebar-import {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-block-start: auto;
+  margin-block-end: 8px;
+  padding: 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sidebar-import:hover {
+  background: var(--bp-palette-light-gray-3);
+}
+
+.bp6-dark .sidebar-import:hover {
+  background: var(--bp-palette-dark-gray-3);
+}
+
+.sidebar-import-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sidebar-import-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The footer is pushed down by the import card when it shows. */
+.sidebar-import + .sidebar-footer {
+  margin-block-start: 0;
+}
+
+.plane-people-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+}
+
+.plane-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+
+.plane-person + .plane-person {
+  border-top: 1px solid var(--app-border);
+}
+
+.plane-person-switch.bp6-control {
+  margin: 0;
+}
+
+.plane-person-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.plane-person-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plane-person-name .bp6-text-muted {
+  font-size: 12px;
+}
+
+.plane-person-username {
+  flex: 0 0 150px;
+}
+
+.plane-person-at {
+  display: inline-block;
+  padding: 0 0 0 8px;
+  line-height: 24px;
+  opacity: 0.6;
+}
+
+.plane-person-tag {
+  flex: 0 0 auto;
+  min-width: 86px;
+  justify-content: center;
+}
+
+.plane-people-note,
+.plane-accounts {
+  margin-top: 12px;
+}
+
+.plane-accounts-table {
+  width: 100%;
+  margin: 8px 0;
+}
+
+.plane-accounts-table code {
+  user-select: all;
+}
+
+@media (max-width: 560px) {
+  .plane-person {
+    flex-wrap: wrap;
+  }
+
+  .plane-person-username {
+    flex: 1 1 140px;
+  }
+}
+
+.plane-import-error {
+  color: var(--bp-typography-color-danger-rest);
+  font-size: 13px;
+}
+
+/* ---- Viewport-locked shell: no page scrolling ---------------------------- */
+
+.app-shell > .bp6-navbar {
+  flex-shrink: 0;
+}
+
+.workspace-layout {
+  flex: 1 1 auto;
+  min-height: 0; /* override min-height: calc(100dvh - 50px) */
+}
+
+.workspace-content {
+  min-height: 0;
+}
+
+.workspace-content > .board {
+  height: 100%;
+}
+
+/* ---- Sidebar: never scrolls -------------------------------------------- */
+
+.app-sidebar {
+  min-height: 0;
+  flex-shrink: 0;
+  overflow: hidden; /* no sidebar scrolling, no scrollbar */
+}
+
+.app-sidebar nav {
+  min-height: 0;
+}
+
+/* ---- Kanban columns: scroll inside the column --------------------------- */
+
+.board {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.board > .bp6-heading {
+  flex-shrink: 0;
+}
+
+.board-lanes {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: start; /* columns are only as tall as their content */
+  overflow-x: auto; /* keep horizontal scrolling across columns */
+  overflow-y: hidden;
+}
+
+.board-lane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0; /* override min-height: 116px so columns can shrink and scroll */
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.board-lane header {
+  flex-shrink: 0; /* header stays pinned */
+}
+
+.board-cards {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start; /* don't stretch rows to fill leftover column height */
+  overflow-y: auto; /* scroll cards inside the column */
+  overscroll-behavior: contain;
+}
+
+.board-lane .add-card-trigger,
+.board-lane .card-composer,
+.board-lane > .card-composer {
+  flex-shrink: 0; /* add-card stays pinned at the bottom */
+}
+
+.board-add-column.board-lane {
+  overflow: hidden;
+}
+
+/* ---- Narrow layouts ----------------------------------------------------- */
+
+@media (max-width: 767px) {
+  .workspace-layout {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .workspace-content {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}
+
+/* Card tags that open a menu for their property. Above the title's full-card click target. */
+.card-badge {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bp-surface-border-radius, 4px);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.card-badge:hover .bp6-tag,
+.bp6-popover-open .card-badge .bp6-tag,
+.card-badge.is-open .bp6-tag {
+  filter: brightness(0.92);
+}
+
+.bp6-dark .card-badge:hover .bp6-tag,
+.bp6-dark .bp6-popover-open .card-badge .bp6-tag,
+.bp6-dark .card-badge.is-open .bp6-tag {
+  filter: brightness(1.25);
+}
+
+.card-badge:focus-visible {
+  outline: 2px solid var(--card-focus);
+  outline-offset: 1px;
+}
+
+.card-date-loading {
+  width: 250px;
+  height: 260px;
+}
+
+/* A tag for a property that isn't set yet, like "Unassigned". */
+.card-meta .card-tag-empty.bp6-tag.bp6-minimal {
+  color: var(--bp-typography-color-muted);
+}
+
+.card-meta .card-tag-empty.bp6-tag.bp6-minimal .bp6-icon {
+  color: inherit;
+}
+
+/* Selecting cards: the circle replaces the ⋯ menu and stays visible. */
+.card-check {
+  opacity: 1;
+}
+
+.board-card .card-check .bp6-button .card-check-icon {
+  color: var(--bp-typography-color-muted);
+}
+
+/* Selected: the card's own text color, so it reads in both themes. */
+.board-card.is-checked .card-check .bp6-button,
+.board-card.is-checked .card-check .bp6-button .card-check-icon {
+  color: inherit;
+}
+
+.board-card.bp6-card.is-checked {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+/* Actions for the selected cards, a floating bar under the board. */
+.bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
+  max-width: 100%;
+  margin-block-start: 8px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--bp-palette-white);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+}
+
+.bp6-dark .bulk-actions {
+  background: var(--bp-palette-dark-gray-3);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+}
+
+.bulk-actions-count {
+  margin-inline-end: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bulk-actions-divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 2px;
+  background: var(--app-border);
 }

@@ -7,6 +7,7 @@
     "dev": "node --watch main.ts",
     "build": "tsc",
     "check-types": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.ts\"",
     "start": "node dist/main.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

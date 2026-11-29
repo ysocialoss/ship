@@ -1,5 +1,12 @@
 import type { Invite, Project, ProjectData, ShareRole } from './workspace'
-export type User = { id: string; username: string; totpEnabled: boolean; createdAt: string }
+export type User = {
+  id: string
+  username: string
+  totpEnabled: boolean
+  /** On a temporary password (e.g. an account made by a Plane import): must pick a new one first. */
+  mustChangePassword: boolean
+  createdAt: string
+}
 
 export class ApiError extends Error {
   status: number
@@ -35,6 +42,8 @@ export const authApi = {
     request<{ mfaRequired: true } | { mfaRequired: false; user: User }>('POST', '/login', { username, password }),
   loginTotp: (code: string) => request<{ user: User }>('POST', '/login/totp', { code }),
   logout: () => request<null>('POST', '/logout'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ user: User }>('POST', '/password', { currentPassword, newPassword }),
   totpSetup: (password: string) => request<{ secret: string; uri: string }>('POST', '/totp/setup', { password }),
   totpEnable: (code: string) => request<{ recoveryCodes: string[] }>('POST', '/totp/enable', { code }),
   totpDisable: (password: string, code: string) => request<null>('POST', '/totp/disable', { password, code }),
@@ -65,6 +74,72 @@ export const projectsApi = {
     call<unknown>('PATCH', p(projectId) + '/' + kind + '/' + id, body),
   removeItem: (projectId: string, kind: string, id: string) =>
     call<null>('DELETE', p(projectId) + '/' + kind + '/' + id),
+}
+
+export interface PlanePreview {
+  baseUrl: string
+  workspace: string
+  projects: { id: string; name: string; identifier: string; alreadyInShip: boolean }[]
+  /** Workspace members with a suggested ship username; exists says it is already taken by an account. */
+  people: { planeId: string; name: string; email: string; username: string; exists: boolean; isYou: boolean }[]
+}
+
+/** Who a Plane member becomes: a ship username (linked if it exists, created if not), or null to leave out. */
+export interface PlanePersonChoice {
+  planeId: string
+  username: string | null
+}
+
+export interface PlaneImportJob {
+  id: string
+  status: 'running' | 'done' | 'failed' | 'cancelled'
+  /** A cancel was asked for and takes effect after the current request. */
+  cancelling: boolean
+  /** 0..1 across all projects. */
+  progress: number
+  startedAt: number
+  finishedAt?: number
+  /** What runs before the projects, e.g. setting up accounts. */
+  step?: string
+  /** Accounts made for Plane members, with temporary passwords to hand on. */
+  accounts: { planeName: string; username: string; password: string }[]
+  accountProblems: string[]
+  error?: string
+  projects: {
+    planeId: string
+    name: string
+    status: 'waiting' | 'fetching' | 'saving' | 'done' | 'failed' | 'cancelled'
+    step: string
+    done: number
+    total: number
+    /** 0..1 for this project. */
+    progress: number
+    etaSeconds?: number
+    shipProjectId?: string
+    error?: string
+    stats?: {
+      workItems: number
+      columns: number
+      modules: number
+      intake: number
+      comments: number
+      assignments: number
+      unmatchedAssignees: number
+      invites: number
+      truncated: number
+    }
+  }[]
+}
+
+export const importApi = {
+  planePreview: (url: string, token: string) => call<PlanePreview>('POST', '/api/import/plane/preview', { url, token }),
+  planeStart: (url: string, token: string, projectIds: string[], comments: boolean, people: PlanePersonChoice[]) =>
+    call<{ job: PlaneImportJob }>('POST', '/api/import/plane', { url, token, projectIds, comments, people }),
+  planeStatus: (jobId: string) =>
+    call<{ job: PlaneImportJob }>('GET', '/api/import/plane/' + encodeURIComponent(jobId)),
+  planeLatest: () => call<{ job: PlaneImportJob | null }>('GET', '/api/import/plane/latest'),
+  planeCancel: (jobId: string) =>
+    call<{ job: PlaneImportJob }>('DELETE', '/api/import/plane/' + encodeURIComponent(jobId)),
 }
 
 export const usersApi = {

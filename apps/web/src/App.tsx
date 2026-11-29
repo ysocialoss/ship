@@ -1,36 +1,23 @@
 import {
   Alignment, Button, Callout, Classes, Dialog, DialogBody, Icon,
-  Navbar, NavbarGroup, NavbarHeading, Spinner,
+  Navbar, NavbarGroup, NavbarHeading, ProgressBar, Spinner,
 } from '@blueprintjs/core'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Board } from './Board'
 import { ApiError, projectsApi } from './api'
 import type { User } from './api'
 import { InviteDialog } from './InviteDialog'
+import { PlaneImportDialog } from './PlaneImportDialog'
+import { jobTitle, usePlaneImport } from './planeImport'
+import { darkPreference, desktopLayout } from './media'
 import { MenuSelect } from './MenuSelect'
-import { IntakeView, ModulesView, ProjectsDialog } from './ProjectViews'
+import { CreateProjectDialog, IntakeView, ModulesView, ProjectsDialog } from './ProjectViews'
 import { parseRoute, projectPath, projectViews } from './routing'
 import type { Route } from './routing'
 import { TwoFactorSettings } from './TwoFactorSettings'
 import { applyOps, assignablePeople, canEdit, diffProjectData, importLocalWorkspace } from './workspace'
 import type { Invite, Project, ProjectData } from './workspace'
 import './App.css'
-
-const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
-const wideViewport = window.matchMedia('(min-width: 768px)')
-
-function mediaPreference(query: MediaQueryList) {
-  return {
-    subscribe(onChange: () => void) {
-      query.addEventListener('change', onChange)
-      return () => query.removeEventListener('change', onChange)
-    },
-    getSnapshot: () => query.matches,
-  }
-}
-
-const darkPreference = mediaPreference(systemTheme)
-const desktopLayout = mediaPreference(wideViewport)
 
 const appearanceOptions = [
   { id: 'system', label: 'System' },
@@ -47,13 +34,24 @@ function getHash() {
   return window.location.hash
 }
 
-function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => void; onUserChange: (user: User) => void }) {
+type AppProps = {
+  user: User
+  onLogout: () => void
+  onUserChange: (user: User) => void
+  /** Offer two-factor setup right after sign-in. */
+  promptTotp: boolean
+  onPromptTotpClose: () => void
+}
+
+function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose }: AppProps) {
   const systemDarkMode = useSyncExternalStore(darkPreference.subscribe, darkPreference.getSnapshot)
   const isDesktop = useSyncExternalStore(desktopLayout.subscribe, desktopLayout.getSnapshot)
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null)
   const [appearance, setAppearance] = useState<(typeof appearanceOptions)[number]['id']>('system')
   const [profileOpen, setProfileOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [projects, setProjects] = useState<Project[] | null>(null)
   const [invites, setInvites] = useState<Invite[]>([])
   const [openInvite, setOpenInvite] = useState<Invite | null>(null)
@@ -187,6 +185,17 @@ function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => voi
     }
   }
 
+  function createProject(name: string) {
+    void guard(projectsApi.create({ name }).then(({ project }) => {
+      setProjects((list) => [...(list ?? []), project])
+      window.location.hash = projectPath(project.id, 'work-items')
+    }))
+  }
+
+  // Imported projects show in the list as each one lands; the import itself keeps running in the background.
+  const planeImport = usePlaneImport(useCallback(() => void refreshList().catch(() => {}), [refreshList]))
+  const importJob = planeImport.job
+
   function dismissMobileSidebar() {
     if (!isDesktop) setSidebarOverride(null)
   }
@@ -206,7 +215,10 @@ function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => voi
               setSidebarOverride(!sidebarOpen)
             }}
           />
-          <NavbarHeading>Ship</NavbarHeading>
+          <NavbarHeading className="app-brand">
+            <span className="ship-logo" aria-hidden="true" />
+            Ship
+          </NavbarHeading>
         </NavbarGroup>
       </Navbar>
       <div className="workspace-layout">
@@ -238,15 +250,36 @@ function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => voi
                   },
                 })),
                 {
-                  id: 'manage',
-                  text: 'Manage projects…',
-                  icon: 'cog' as const,
+                  id: 'create',
+                  text: 'Create project…',
+                  icon: 'plus' as const,
                   dividerBefore: workspaceProjects.length + invites.length > 0,
                   onSelect: () => {
-                    setManageOpen(true)
+                    setCreateOpen(true)
                     dismissMobileSidebar()
                   },
                 },
+                {
+                  id: 'import-plane',
+                  text: 'Import from Plane…',
+                  icon: 'import' as const,
+                  onSelect: () => {
+                    setImportOpen(true)
+                    dismissMobileSidebar()
+                  },
+                },
+                // Sharing, renaming, deleting and leaving live in the Projects dialog.
+                ...(workspaceProjects.length + invites.length > 0
+                  ? [{
+                      id: 'manage',
+                      text: 'Manage projects…',
+                      icon: 'cog' as const,
+                      onSelect: () => {
+                        setManageOpen(true)
+                        dismissMobileSidebar()
+                      },
+                    }]
+                  : []),
               ]}
             >
               <button
@@ -289,6 +322,33 @@ function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => voi
               </>
             )}
           </nav>
+          {importJob && (
+            <button
+              type="button"
+              className="sidebar-import"
+              onClick={() => {
+                setImportOpen(true)
+                dismissMobileSidebar()
+              }}
+            >
+              <span className="sidebar-import-row">
+                <Icon
+                  icon={importJob.status === 'running' ? 'import'
+                    : importJob.status === 'done' ? 'tick-circle' : importJob.status === 'failed' ? 'error' : 'disable'}
+                  intent={importJob.status === 'done' ? 'success' : importJob.status === 'failed' ? 'danger' : 'none'}
+                  size={14}
+                  aria-hidden="true"
+                />
+                <span className="sidebar-import-title">{jobTitle(importJob, true)}</span>
+                {importJob.status === 'running' && (
+                  <span className={Classes.TEXT_MUTED}>{Math.floor(importJob.progress * 100)}%</span>
+                )}
+              </span>
+              {importJob.status === 'running' && (
+                <ProgressBar intent="primary" stripes={false} value={Math.max(importJob.progress, 0.02)} />
+              )}
+            </button>
+          )}
           <div className="sidebar-footer">
             <MenuSelect
               fill
@@ -351,11 +411,16 @@ function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => voi
             )
           ) : (
             <main className="workspace-view">
-              <p>No project selected. Use the project menu to create one.</p>
               {invites.length > 0 && (
                 <Button icon="envelope" onClick={() => setManageOpen(true)}>
                   You have {invites.length} {invites.length === 1 ? 'invitation' : 'invitations'}
                 </Button>
+              )}
+              {workspaceProjects.length === 0 && (
+                <div className="workspace-start">
+                  <Button intent="primary" icon="plus" onClick={() => setCreateOpen(true)}>Create project</Button>
+                  <Button icon="import" onClick={() => setImportOpen(true)}>Import from Plane</Button>
+                </div>
               )}
             </main>
           )}
@@ -366,7 +431,7 @@ function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => voi
         onClose={() => setManageOpen(false)}
         projects={workspaceProjects}
         invites={invites}
-        onOpenInvite={setOpenInvite}
+        onAnswerInvite={answerInvite}
         currentUsername={user.username}
         activeProjectId={activeProject?.id}
         activeData={activeData}
@@ -375,10 +440,7 @@ function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => voi
           void guard(projectsApi.update(projectId, patch).then((r) => replaceProject(r.project)))
         }}
         onShareChange={replaceProject}
-        onCreate={(name) => guard(projectsApi.create({ name }).then(({ project }) => {
-          setProjects((list) => [...(list ?? []), project])
-          window.location.hash = projectPath(project.id, 'work-items')
-        }))}
+        onNewProject={() => setCreateOpen(true)}
         onDelete={(projectId) => {
           setProjects((list) => list?.filter((p) => p.id !== projectId) ?? list)
           void guard(projectsApi.remove(projectId))
@@ -391,6 +453,13 @@ function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => voi
       {openInvite && (
         <InviteDialog invite={openInvite} onClose={() => setOpenInvite(null)} onAnswer={(accept) => answerInvite(openInvite, accept)} />
       )}
+      <CreateProjectDialog isOpen={createOpen} onClose={() => setCreateOpen(false)} onCreate={createProject} />
+      <PlaneImportDialog
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        planeImport={planeImport}
+        me={user.username}
+      />
       <Dialog isOpen={profileOpen} onClose={() => setProfileOpen(false)} title="Profile" usePortal={false}>
         <DialogBody>
           <div className="profile-summary">
@@ -398,6 +467,22 @@ function App({ user, onLogout, onUserChange }: { user: User; onLogout: () => voi
             <span className={Classes.TEXT_MUTED}>@{user.username}</span>
           </div>
           <TwoFactorSettings user={user} onUserChange={onUserChange} />
+        </DialogBody>
+      </Dialog>
+      <Dialog
+        isOpen={promptTotp && !user.totpEnabled}
+        onClose={onPromptTotpClose}
+        title="Secure your account"
+        icon="shield"
+        canOutsideClickClose={false}
+        usePortal={false}
+      >
+        <DialogBody>
+          <p className="tfa-text">
+            Add a second step to sign-in with an authenticator app. It only takes a minute and protects your
+            account if your password is ever leaked.
+          </p>
+          <TwoFactorSettings user={user} onUserChange={onUserChange} startSetup onClose={onPromptTotpClose} />
         </DialogBody>
       </Dialog>
     </div>

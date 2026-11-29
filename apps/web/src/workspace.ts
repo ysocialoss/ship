@@ -1,5 +1,6 @@
 import { projectsApi } from './api'
 import type { BoardColumn } from './boardColumns'
+import type { Urgency } from './urgency'
 
 export interface ChecklistItem {
   id: string
@@ -14,9 +15,10 @@ export interface Task {
   title: string
   description: string
   labels: string
-  /** User id of the owner or a member, or '' for unassigned. */
-  assigneeId: string
+  /** User ids of the owner or members; empty for unassigned. */
+  assigneeIds: string[]
   dueDate: string
+  urgency: Urgency
   /** Id of the module this work item belongs to, or '' for none. */
   moduleId: string
   checklist: ChecklistItem[]
@@ -109,8 +111,8 @@ type Op =
   | { type: 'update'; kind: Kind; id: string; body: object }
   | { type: 'remove'; kind: Kind; id: string }
 
-const columnFields = ['title', 'intent'] as const
-const taskFields = ['columnId', 'title', 'description', 'labels', 'assigneeId', 'dueDate', 'moduleId', 'checklist'] as const
+const columnFields = ['title', 'color', 'icon'] as const
+const taskFields = ['columnId', 'title', 'description', 'labels', 'assigneeIds', 'dueDate', 'urgency', 'moduleId', 'checklist'] as const
 const moduleFields = ['name', 'description'] as const
 const intakeFields = ['title', 'description'] as const
 
@@ -223,7 +225,7 @@ export async function importLocalWorkspace(): Promise<boolean> {
         columnId: (columns[legacyColumns.indexOf(column ?? '')] ?? columns[0]!).id,
         moduleId: task.moduleId ?? '',
         // Free-text assignees from before can't be matched to accounts, so they are dropped.
-        assigneeId: '',
+        assigneeIds: [],
       })),
     })).catch(() => {})
   }

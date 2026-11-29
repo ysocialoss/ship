@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { type Request, Router } from 'express';
 import { z } from 'zod';
@@ -6,13 +6,16 @@ import { HttpError, noStore, requireAuth } from '../auth/middleware.ts';
 import { db } from '../db/index.ts';
 import {
   boardColumns,
+  columnColors,
   defaultBoardColumns,
   intakeItems,
   modules,
   type Project,
   projectMembers,
   projects,
+  taskAssignees,
   tasks,
+  taskUrgencies,
   users,
 } from '../db/schema.ts';
 
@@ -24,7 +27,7 @@ const id = z.uuid();
 const name = z.string().trim().min(1).max(200);
 const description = z.string().max(20_000);
 const role = z.enum(['viewer', 'commenter', 'editor']);
-const intent = z.enum(['none', 'primary', 'success', 'warning', 'danger']);
+const color = z.enum(columnColors);
 
 /** Clients may pick the id (they create items optimistically); otherwise the database does. */
 const projectCreate = z.object({ id: id.optional(), name, description: description.optional() });
@@ -44,9 +47,12 @@ const taskFields = z.object({
   title: z.string().max(200),
   description,
   labels: z.string().max(1000),
-  /** '' or null unassigns. */
-  assigneeId: z.union([id, z.literal(''), z.null()]).transform((v) => v || null),
+  assigneeIds: z
+    .array(id)
+    .max(20)
+    .transform((v) => [...new Set(v)]),
   dueDate: z.union([z.literal(''), z.iso.date()]),
+  urgency: z.enum(taskUrgencies),
   /** '' or null clears the module. */
   moduleId: z.union([id, z.literal(''), z.null()]).transform((v) => v || null),
   checklist: z.array(checklistItem).max(500),
@@ -56,8 +62,14 @@ const taskCreate = taskFields
   .extend({ id: id.optional(), title: taskFields.shape.title, columnId: taskFields.shape.columnId });
 const taskPatch = taskFields.partial();
 
-const columnFields = z.object({ title: z.string().trim().min(1).max(100), intent, position: z.number().int().min(0) });
-const columnCreate = columnFields.partial({ intent: true, position: true }).extend({ id: id.optional() });
+const columnFields = z.object({
+  title: z.string().trim().min(1).max(100),
+  color,
+  /** A Blueprint icon name; '' or null clears it. */
+  icon: z.union([z.string().regex(/^[a-z0-9-]{1,64}$/), z.literal(''), z.null()]).transform((v) => v || null),
+  position: z.number().int().min(0),
+});
+const columnCreate = columnFields.partial({ color: true, icon: true, position: true }).extend({ id: id.optional() });
 const columnPatch = columnFields.partial();
 
 const moduleCreate = z.object({ id: id.optional(), name, description: description.optional() });
@@ -138,19 +150,76 @@ async function assertColumnInProject(projectId: string, columnId: string | undef
 }
 
 /** Only people who can open the project (owner or accepted member) can be assigned. */
-async function assertAssignable(project: Project, assigneeId: string | null | undefined) {
-  if (!assigneeId || assigneeId === project.ownerId) return;
-  const [member] = await db
+async function assertAssignable(project: Project, assigneeIds: string[] | undefined) {
+  const others = (assigneeIds ?? []).filter((a) => a !== project.ownerId);
+  if (!others.length) return;
+  const members = await db
     .select({ userId: projectMembers.userId })
     .from(projectMembers)
     .where(
       and(
         eq(projectMembers.projectId, project.id),
-        eq(projectMembers.userId, assigneeId),
+        inArray(projectMembers.userId, others),
         eq(projectMembers.status, 'accepted'),
       ),
     );
-  if (!member) throw new HttpError(400, 'Assignee must be a member of this project');
+  if (members.length !== others.length) throw new HttpError(400, 'Assignees must be members of this project');
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** People whose invitation to the project is still pending; their assignments are kept but hidden. */
+const pendingMembers = (projectId: string) =>
+  db
+    .select({ userId: projectMembers.userId })
+    .from(projectMembers)
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.status, 'pending')));
+
+/** Replaces a task's visible assignees, leaving pending invitees' assignments in place. */
+async function setAssignees(tx: Tx, projectId: string, taskId: string, assigneeIds: string[]) {
+  await tx
+    .delete(taskAssignees)
+    .where(and(eq(taskAssignees.taskId, taskId), notInArray(taskAssignees.userId, pendingMembers(projectId))));
+  if (assigneeIds.length) {
+    await tx
+      .insert(taskAssignees)
+      .values(assigneeIds.map((userId) => ({ taskId, userId })))
+      .onConflictDoNothing();
+  }
+}
+
+/** Removes someone's assignments in a project when they decline, leave or are removed. */
+async function unassignFromProject(tx: Tx, projectId: string, userId: string) {
+  await tx
+    .delete(taskAssignees)
+    .where(
+      and(
+        eq(taskAssignees.userId, userId),
+        inArray(taskAssignees.taskId, tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.projectId, projectId))),
+      ),
+    );
+}
+
+/** Visible assignees (owner or accepted members) for each of the given tasks, in assignment order. */
+async function assigneesByTask(project: Project, taskIds: string[]): Promise<Map<string, string[]>> {
+  const byTask = new Map<string, string[]>();
+  if (!taskIds.length) return byTask;
+  const rows = await db
+    .select({ taskId: taskAssignees.taskId, userId: taskAssignees.userId })
+    .from(taskAssignees)
+    .leftJoin(
+      projectMembers,
+      and(eq(projectMembers.projectId, project.id), eq(projectMembers.userId, taskAssignees.userId)),
+    )
+    .where(
+      and(
+        inArray(taskAssignees.taskId, taskIds),
+        or(eq(taskAssignees.userId, project.ownerId), eq(projectMembers.status, 'accepted')),
+      ),
+    )
+    .orderBy(asc(taskAssignees.createdAt));
+  for (const r of rows) byTask.set(r.taskId, [...(byTask.get(r.taskId) ?? []), r.userId]);
+  return byTask;
 }
 
 function one<T>(rows: T[], what: string): T {
@@ -191,11 +260,15 @@ async function serializeProject(project: Project, role: Role) {
 }
 
 /** The client uses '' for "none". */
-const serializeTask = <T extends { moduleId: string | null; assigneeId: string | null }>(t: T) => ({
+const serializeTask = <T extends { id: string; moduleId: string | null }>(t: T, assignees: Map<string, string[]>) => ({
   ...t,
   moduleId: t.moduleId ?? '',
-  assigneeId: t.assigneeId ?? '',
+  assigneeIds: assignees.get(t.id) ?? [],
 });
+
+async function serializeOneTask<T extends { id: string; moduleId: string | null }>(project: Project, t: T) {
+  return serializeTask(t, await assigneesByTask(project, [t.id]));
+}
 
 // ---------------------------------------------------------------------------
 // Routes
@@ -271,13 +344,16 @@ projectsRouter.post('/:projectId/invite/accept', async (req, res) => {
 
 projectsRouter.post('/:projectId/invite/decline', async (req, res) => {
   const projectId = paramId(req, 'projectId');
-  one(
-    await db
-      .delete(projectMembers)
-      .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId(req)), eq(projectMembers.status, 'pending')))
-      .returning({ projectId: projectMembers.projectId }),
-    'Invitation',
-  );
+  await db.transaction(async (tx) => {
+    one(
+      await tx
+        .delete(projectMembers)
+        .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId(req)), eq(projectMembers.status, 'pending')))
+        .returning({ projectId: projectMembers.projectId }),
+      'Invitation',
+    );
+    await unassignFromProject(tx, projectId, userId(req));
+  });
   res.status(204).end();
 });
 
@@ -294,9 +370,15 @@ projectsRouter.get('/:projectId', async (req, res) => {
     db.select().from(modules).where(eq(modules.projectId, project.id)).orderBy(asc(modules.createdAt)),
     db.select().from(intakeItems).where(eq(intakeItems.projectId, project.id)).orderBy(asc(intakeItems.createdAt)),
   ]);
+  const assignees = await assigneesByTask(project, taskRows.map((t) => t.id));
   res.json({
     project: await serializeProject(project, role),
-    data: { columns: columnRows, tasks: taskRows.map(serializeTask), modules: moduleRows, intake: intakeRows },
+    data: {
+      columns: columnRows,
+      tasks: taskRows.map((t) => serializeTask(t, assignees)),
+      modules: moduleRows,
+      intake: intakeRows,
+    },
   });
 });
 
@@ -362,10 +444,7 @@ projectsRouter.delete('/:projectId/members/:userId', async (req, res) => {
       'Member',
     );
     // Someone who can no longer open the project shouldn't stay assigned to its work.
-    await tx
-      .update(tasks)
-      .set({ assigneeId: null })
-      .where(and(eq(tasks.projectId, project.id), eq(tasks.assigneeId, target)));
+    await unassignFromProject(tx, project.id, target);
   });
   res.status(204).end();
 });
@@ -425,9 +504,16 @@ projectsRouter.post('/:projectId/tasks', async (req, res) => {
   const body = taskCreate.parse(req.body);
   await assertColumnInProject(project.id, body.columnId);
   await assertModuleInProject(project.id, body.moduleId);
-  await assertAssignable(project, body.assigneeId);
-  const [task] = await insertOnce(() => db.insert(tasks).values({ ...body, projectId: project.id }).returning());
-  res.status(201).json({ task: serializeTask(task!) });
+  const { assigneeIds, ...fields } = body;
+  await assertAssignable(project, assigneeIds);
+  const task = await insertOnce(() =>
+    db.transaction(async (tx) => {
+      const [created] = await tx.insert(tasks).values({ ...fields, projectId: project.id }).returning();
+      if (assigneeIds?.length) await setAssignees(tx, project.id, created!.id, assigneeIds);
+      return created!;
+    }),
+  );
+  res.status(201).json({ task: await serializeOneTask(project, task) });
 });
 
 projectsRouter.patch('/:projectId/tasks/:itemId', async (req, res) => {
@@ -435,13 +521,21 @@ projectsRouter.patch('/:projectId/tasks/:itemId', async (req, res) => {
   const body = taskPatch.parse(req.body);
   await assertColumnInProject(project.id, body.columnId);
   await assertModuleInProject(project.id, body.moduleId);
-  await assertAssignable(project, body.assigneeId);
-  const rows = await db
-    .update(tasks)
-    .set(body)
-    .where(and(eq(tasks.id, paramId(req, 'itemId')), eq(tasks.projectId, project.id)))
-    .returning();
-  res.json({ task: serializeTask(one(rows, 'Task')) });
+  const { assigneeIds, ...fields } = body;
+  await assertAssignable(project, assigneeIds);
+  const taskId = paramId(req, 'itemId');
+  const task = await db.transaction(async (tx) => {
+    // An assignee-only change still touches the row, so updatedAt moves and a missing task is a 404.
+    const rows = await tx
+      .update(tasks)
+      .set({ ...fields, updatedAt: new Date() })
+      .where(and(eq(tasks.id, taskId), eq(tasks.projectId, project.id)))
+      .returning();
+    const updated = one(rows, 'Task');
+    if (assigneeIds) await setAssignees(tx, project.id, taskId, assigneeIds);
+    return updated;
+  });
+  res.json({ task: await serializeOneTask(project, task) });
 });
 
 projectsRouter.delete('/:projectId/tasks/:itemId', async (req, res) => {

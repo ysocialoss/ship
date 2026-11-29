@@ -1,7 +1,8 @@
 import {
-  Button, Card, Checkbox, Dialog, DialogBody, DialogFooter, FormGroup, H1, H2, Icon,
+  Button, Card, Checkbox, Dialog, DialogBody, DialogFooter, FormGroup, H1, H2, Icon, ProgressBar,
   InputGroup, Tag, TextArea,
 } from '@blueprintjs/core'
+import { AssigneeSelect } from './AssigneeSelect'
 import { Dropdown } from './Dropdown'
 import { MenuSelect } from './MenuSelect'
 import type { MenuEntry } from './MenuSelect'
@@ -10,11 +11,36 @@ import {
   useDraggable, useDroppable, useSensor, useSensors,
 } from '@dnd-kit/core'
 import type { CollisionDetection, DragEndEvent, DragMoveEvent } from '@dnd-kit/core'
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
-import { columnColors, columnIcon } from './boardColumns'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { FormEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import { colorClass, columnColors, columnIconChoices, iconFor } from './boardColumns'
 import type { BoardColumn } from './boardColumns'
+import type { IconName } from '@blueprintjs/core'
 import type { Assignable, Module, Task } from './workspace'
+import { urgencies } from './urgency'
+import { BulkActions } from './BulkActions'
+import { CardBadges } from './CardBadges'
+import type { CardEditing } from './CardBadges'
+
+/**
+ * Presses inside [data-no-drag] (like a card's ⋯ menu) don't start a drag. Filtering here instead
+ * of stopping the event lets it still reach the document, where open menus listen for outside clicks.
+ */
+const startsDrag = (event: Event) => !(event.target instanceof Element && event.target.closest('[data-no-drag]'))
+
+class BoardMouseSensor extends MouseSensor {
+  static activators = [{
+    eventName: 'onMouseDown' as const,
+    handler: ({ nativeEvent }: { nativeEvent: MouseEvent }) => nativeEvent.button === 0 && startsDrag(nativeEvent),
+  }]
+}
+
+class BoardTouchSensor extends TouchSensor {
+  static activators = [{
+    eventName: 'onTouchStart' as const,
+    handler: ({ nativeEvent }: { nativeEvent: TouchEvent }) => nativeEvent.touches.length === 1 && startsDrag(nativeEvent),
+  }]
+}
 
 const DateInput = lazy(async () => {
   const { DateInput } = await import('@blueprintjs/datetime')
@@ -39,13 +65,23 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletingCardId, setDeletingCardId] = useState<string | null>(null)
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [announcement, setAnnouncement] = useState('')
+  /** Cards picked for selection (Shift + click), not to be confused with the one open in details. */
+  const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(new Set())
+  const shiftHeld = useShiftHeld()
+  // Cards that were deleted elsewhere simply drop out of the selection.
+  const checked = new Set(tasks.filter((task) => checkedIds.has(task.id)).map((task) => task.id))
+  // While Shift is held, or once something is selected, every card shows its selection circle.
+  const selecting = editable && (shiftHeld || checked.size > 0)
   const selected = tasks.find((task) => task.id === selectedId)
   const dragged = tasks.find((task) => task.id === draggedId)
   const draggedColumn = columns.find((column) => column.id === dragged?.columnId)
   const deleting = columns.find((column) => column.id === deletingId)
+  const deletingCard = tasks.find((task) => task.id === deletingCardId)
+  const selectedColumn = columns.find((column) => column.id === selected?.columnId)
 
   const detectCollision: CollisionDetection = (args) => {
     const hits = pointerWithin(args)
@@ -53,18 +89,60 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
     return card ? [card] : hits
   }
   const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+    useSensor(BoardMouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(BoardTouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
   )
 
   function saveTasks(next: Task[]) {
     onChange({ tasks: next })
   }
 
+  function toggleChecked(id: string) {
+    const next = new Set(checked)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setCheckedIds(next)
+    setAnnouncement(next.size === 0 ? 'Selection cleared' : next.size + (next.size === 1 ? ' card' : ' cards') + ' selected')
+  }
+
+  const checkedTasks = tasks.filter((task) => checked.has(task.id))
+
+  function updateChecked(changes: (task: Task) => Partial<Omit<Task, 'id' | 'columnId'>>) {
+    saveTasks(tasks.map((task) => checked.has(task.id) ? { ...task, ...changes(task) } : task))
+    setAnnouncement(checked.size + (checked.size === 1 ? ' card' : ' cards') + ' updated')
+  }
+
+  /** Moves the selected cards to the end of a column, keeping their order. Ones already there stay put. */
+  function moveChecked(columnId: string) {
+    const moving = checkedTasks.filter((task) => task.columnId !== columnId)
+    if (!moving.length) return
+    const ids = new Set(moving.map((task) => task.id))
+    saveTasks([...tasks.filter((task) => !ids.has(task.id)), ...moving.map((task) => ({ ...task, columnId }))])
+    setAnnouncement(moving.length + (moving.length === 1 ? ' card' : ' cards') + ' moved to ' + columnTitle(columnId))
+  }
+
+  function deleteChecked() {
+    saveTasks(tasks.filter((task) => !checked.has(task.id)))
+    setAnnouncement(checked.size + (checked.size === 1 ? ' card' : ' cards') + ' deleted')
+    setCheckedIds(new Set())
+  }
+
+  // Escape clears the selection, unless a dialog, menu or popover is open and should get the key instead.
+  const hasDialog = selected !== undefined || deletingId !== null || deletingCardId !== null
+  useEffect(() => {
+    if (checkedIds.size === 0 || hasDialog) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('.bp6-overlay-open')) return
+      setCheckedIds(new Set())
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [checkedIds, hasDialog])
+
   const columnTitle = (id: string) => columns.find((entry) => entry.id === id)?.title
 
   function addColumn(title: string) {
-    onChange({ columns: [...columns, { id: crypto.randomUUID(), title, intent: 'none' }] })
+    onChange({ columns: [...columns, { id: crypto.randomUUID(), title, color: 'gray', icon: null }] })
     setAnnouncement('Column ' + title + ' added')
   }
 
@@ -100,7 +178,7 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
   function addTask(columnId: string, title: string) {
     const task: Task = {
       id: crypto.randomUUID(), columnId, title,
-      description: '', labels: '', assigneeId: '', dueDate: '', moduleId: '', checklist: [],
+      description: '', labels: '', assigneeIds: [], dueDate: '', urgency: 'low', moduleId: '', checklist: [],
     }
     saveTasks([...tasks, task])
     setAnnouncement(title + ' added to ' + columnTitle(columnId))
@@ -108,6 +186,27 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
 
   function updateTask(id: string, changes: Partial<Omit<Task, 'id' | 'columnId'>>) {
     saveTasks(tasks.map((task) => task.id === id ? { ...task, ...changes } : task))
+  }
+
+  function duplicateTask(id: string) {
+    const index = tasks.findIndex((task) => task.id === id)
+    const original = tasks[index]
+    if (!original) return
+    const copy: Task = {
+      ...original,
+      id: crypto.randomUUID(),
+      title: original.title + ' (copy)',
+      checklist: original.checklist.map((item) => ({ ...item, id: crypto.randomUUID() })),
+    }
+    saveTasks([...tasks.slice(0, index + 1), copy, ...tasks.slice(index + 1)])
+    setAnnouncement(copy.title + ' added to ' + columnTitle(copy.columnId))
+  }
+
+  function removeTask(id: string) {
+    const task = tasks.find((item) => item.id === id)
+    if (!task) return
+    saveTasks(tasks.filter((item) => item.id !== id))
+    setAnnouncement((task.title.trim() || 'Untitled card') + ' deleted')
   }
 
   function moveTask(id: string, column: string, targetId?: string, placeAfter = false) {
@@ -187,7 +286,8 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
                     isLast: index === columns.length - 1,
                     isOnly: columns.length === 1,
                     onRename: (title) => updateColumn(column.id, { title }),
-                    onColor: (intent) => updateColumn(column.id, { intent }),
+                    onColor: (color) => updateColumn(column.id, { color }),
+                    onIcon: (icon) => updateColumn(column.id, { icon }),
                     onShift: (by) => shiftColumn(column.id, by),
                     onDelete: () => (cards.length ? setDeletingId(column.id) : removeColumn(column.id)),
                   } : undefined}
@@ -198,8 +298,34 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
                         ? dropTarget.after ? 'after' : 'before'
                         : undefined
                       return (
-                        <DragCard key={task.id} id={task.id} marker={marker}>
-                          <CardContent task={task} column={column} people={people} onOpen={() => setSelectedId(task.id)} />
+                        <DragCard key={task.id} id={task.id} marker={marker} checked={checked.has(task.id)}>
+                          <CardContent
+                            task={task}
+                            column={column}
+                            people={people}
+                            onOpen={(event) => {
+                              if (editable && event?.shiftKey) toggleChecked(task.id)
+                              else setSelectedId(task.id)
+                            }}
+                            edit={editable ? {
+                              columns,
+                              onChange: (changes) => updateTask(task.id, changes),
+                              onMove: (columnId) => moveTask(task.id, columnId),
+                              onOpen: () => setSelectedId(task.id),
+                            } : undefined}
+                          />
+                          {selecting ? (
+                            <CardCheck task={task} checked={checked.has(task.id)} onToggle={() => toggleChecked(task.id)} />
+                          ) : editable && (
+                            <CardMenu
+                              task={task}
+                              columns={columns}
+                              onEdit={() => setSelectedId(task.id)}
+                              onDuplicate={() => duplicateTask(task.id)}
+                              onMove={(columnId) => moveTask(task.id, columnId)}
+                              onDelete={() => setDeletingCardId(task.id)}
+                            />
+                          )}
                         </DragCard>
                       )
                     })}
@@ -220,7 +346,30 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
           )}
         </DragOverlay>
       </DndContext>
-      <Dialog isOpen={selected !== undefined} onClose={() => setSelectedId(null)} title="Card details" usePortal={false}>
+      {editable && checkedTasks.length > 0 && (
+        <BulkActions
+          selected={checkedTasks}
+          columns={columns}
+          people={people}
+          onUpdate={updateChecked}
+          onMove={moveChecked}
+          onDelete={deleteChecked}
+          onClear={() => setCheckedIds(new Set())}
+        />
+      )}
+      <Dialog
+        isOpen={selected !== undefined}
+        onClose={() => setSelectedId(null)}
+        className="task-dialog"
+        aria-label="Card details"
+        title={selectedColumn && (
+          <span className="task-dialog-crumb">
+            <Icon icon={iconFor(selectedColumn)} className={'lane-icon ' + colorClass(selectedColumn.color)} size={14} />
+            {selectedColumn.title}
+          </span>
+        )}
+        usePortal={false}
+      >
         {selected && (
           <TaskDetails
             key={selected.id}
@@ -233,6 +382,31 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
           />
         )}
       </Dialog>
+      {deletingCard && (
+        <Dialog
+          isOpen
+          usePortal={false}
+          icon="trash"
+          title="Delete card?"
+          onClose={() => setDeletingCardId(null)}
+        >
+          <DialogBody>
+            <p><strong>{deletingCard.title.trim() || 'Untitled card'}</strong> will be deleted. This can't be undone.</p>
+          </DialogBody>
+          <DialogFooter actions={<>
+            <Button onClick={() => setDeletingCardId(null)}>Cancel</Button>
+            <Button
+              intent="danger"
+              onClick={() => {
+                removeTask(deletingCard.id)
+                setDeletingCardId(null)
+              }}
+            >
+              Delete card
+            </Button>
+          </>} />
+        </Dialog>
+      )}
       {deleting && (
         <DeleteColumnDialog
           key={deleting.id}
@@ -345,9 +519,28 @@ function DropLane({ id, highlighted, children }: {
   )
 }
 
-function DragCard({ id, marker, children }: {
+/** Whether Shift is currently held down. Resets when the window loses focus mid-press. */
+function useShiftHeld() {
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    const update = (event: KeyboardEvent) => setHeld(event.shiftKey)
+    const release = () => setHeld(false)
+    window.addEventListener('keydown', update)
+    window.addEventListener('keyup', update)
+    window.addEventListener('blur', release)
+    return () => {
+      window.removeEventListener('keydown', update)
+      window.removeEventListener('keyup', update)
+      window.removeEventListener('blur', release)
+    }
+  }, [])
+  return held
+}
+
+function DragCard({ id, marker, checked, children }: {
   id: string
   marker?: 'after' | 'before'
+  checked?: boolean
   children: ReactNode
 }) {
   const { isDragging, listeners, setNodeRef } = useDraggable({ id })
@@ -356,7 +549,7 @@ function DragCard({ id, marker, children }: {
   return (
     <li ref={setDropRef} className="board-slot" data-drop={marker}>
       <div ref={setNodeRef} {...listeners}>
-        <Card className={isDragging ? 'board-card is-dragging' : 'board-card'}>
+        <Card className={['board-card', isDragging && 'is-dragging', checked && 'is-checked'].filter(Boolean).join(' ')}>
           {children}
         </Card>
       </div>
@@ -364,16 +557,75 @@ function DragCard({ id, marker, children }: {
   )
 }
 
-function CardContent({ task, column, people, onOpen }: {
+/** Takes the place of the card's ⋯ menu while selecting. */
+function CardCheck({ task, checked, onToggle }: { task: Task; checked: boolean; onToggle: () => void }) {
+  return (
+    <div className="card-menu card-check" data-no-drag>
+      <Button
+        variant="minimal"
+        size="small"
+        icon={<Icon icon={checked ? 'tick-circle' : 'circle'} className="card-check-icon" />}
+        role="checkbox"
+        aria-checked={checked}
+        aria-label={'Select ' + (task.title.trim() || 'Untitled card')}
+        onClick={onToggle}
+      />
+    </div>
+  )
+}
+
+/** Card actions, shown on hover. Dialogs open only once the menu has closed and handed focus back. */
+function CardMenu({ task, columns, onEdit, onDuplicate, onMove, onDelete }: {
+  task: Task
+  columns: BoardColumn[]
+  onEdit: () => void
+  onDuplicate: () => void
+  onMove: (columnId: string) => void
+  onDelete: () => void
+}) {
+  const pending = useRef<(() => void) | null>(null)
+  const title = task.title.trim() || 'Untitled card'
+  // Most-used first: open it, then move it on; copying is rarer, and deleting always comes last.
+  const entries: MenuEntry[] = [
+    { id: 'edit', text: 'Edit', icon: 'edit', onSelect: () => { pending.current = onEdit } },
+    ...columns.map((column, index) => ({
+      id: 'move-' + column.id,
+      text: column.title,
+      selected: column.id === task.columnId,
+      dividerTitle: index === 0 ? 'Move to' : undefined,
+      onSelect: () => { if (column.id !== task.columnId) onMove(column.id) },
+    })),
+    { id: 'duplicate', text: 'Duplicate', icon: 'duplicate', dividerBefore: true, onSelect: onDuplicate },
+    { id: 'delete', text: 'Delete', icon: 'trash', dividerBefore: true, onSelect: () => { pending.current = onDelete } },
+  ]
+
+  return (
+    <div className="card-menu" data-no-drag>
+      <MenuSelect
+        entries={entries}
+        label={title + ' actions'}
+        placement="bottom-end"
+        onClosed={() => {
+          const action = pending.current
+          pending.current = null
+          action?.()
+        }}
+      >
+        <Button variant="minimal" size="small" icon="more" aria-label={title + ' actions'} />
+      </MenuSelect>
+    </div>
+  )
+}
+
+function CardContent({ task, column, people, onOpen, edit }: {
   people: Assignable[]
   task: Task
   column: BoardColumn
-  onOpen?: () => void
+  onOpen?: (event?: ReactMouseEvent) => void
+  /** When the card may be changed, its tags open menus to change it. */
+  edit?: CardEditing
 }) {
   const title = task.title.trim() || 'Untitled card'
-  const completed = task.checklist.filter((item) => item.done).length
-  const assignee = task.assigneeId ? people.find(({ id }) => id === task.assigneeId) : undefined
-  const labels = [...new Set(task.labels.split(',').map((label) => label.trim()).filter(Boolean))]
 
   return (
     <>
@@ -382,19 +634,7 @@ function CardContent({ task, column, people, onOpen }: {
       ) : (
         <span className="board-card-title">{title}</span>
       )}
-      <div className="card-meta">
-        <Tag icon={columnIcon[column.intent]} intent={column.intent} minimal>{column.title}</Tag>
-        {labels.map((label) => <Tag key={label} minimal>{label}</Tag>)}
-        {assignee && <Tag minimal icon="person">@{assignee.username}</Tag>}
-        {task.dueDate && <Tag minimal>Due {task.dueDate}</Tag>}
-        {task.checklist.length > 0 && (
-          <Tag minimal icon="tick" intent={completed === task.checklist.length ? 'success' : 'none'}>
-            <span aria-label={completed + ' of ' + task.checklist.length + ' checklist items complete'}>
-              {completed}/{task.checklist.length}
-            </span>
-          </Tag>
-        )}
-      </div>
+      <CardBadges task={task} column={column} people={people} edit={edit} />
     </>
   )
 }
@@ -404,9 +644,62 @@ interface LaneManagement {
   isLast: boolean
   isOnly: boolean
   onRename: (title: string) => void
-  onColor: (intent: BoardColumn['intent']) => void
+  onColor: (color: BoardColumn['color']) => void
+  onIcon: (icon: string | null) => void
   onShift: (by: -1 | 1) => void
   onDelete: () => void
+}
+
+function IconPickerDialog({ column, onPick, onClose }: {
+  column: BoardColumn
+  onPick: (icon: string | null) => void
+  onClose: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLowerCase().replace(/\s+/g, '-')
+  const shown = columnIconChoices.filter((icon) => !needle || icon.includes(needle))
+  const label = (icon: string) => icon.replace(/-/g, ' ')
+
+  return (
+    <Dialog isOpen usePortal={false} title={'Icon for ' + column.title} onClose={onClose} className="icon-picker-dialog">
+      <DialogBody>
+        <InputGroup
+          autoFocus
+          leftIcon="search"
+          aria-label="Filter icons"
+          placeholder="Filter icons"
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+        />
+        <div className="icon-picker-grid" role="group" aria-label="Icons">
+          {!needle && (
+            <Button
+              variant="minimal"
+              className="icon-picker-none"
+              aria-pressed={column.icon === null}
+              active={column.icon === null}
+              onClick={() => onPick(null)}
+            >
+              None
+            </Button>
+          )}
+          {shown.map((icon) => (
+            <Button
+              key={icon}
+              variant="minimal"
+              icon={icon}
+              aria-label={label(icon)}
+              title={label(icon)}
+              aria-pressed={column.icon === icon}
+              active={column.icon === icon}
+              onClick={() => onPick(icon)}
+            />
+          ))}
+        </div>
+        {shown.length === 0 && <p className="bp6-text-muted">No icons match.</p>}
+      </DialogBody>
+    </Dialog>
+  )
 }
 
 function LaneContent({ column, count, onAdd, manage, children }: {
@@ -422,8 +715,10 @@ function LaneContent({ column, count, onAdd, manage, children }: {
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(column.title)
   const menuButton = useRef<HTMLButtonElement>(null)
-  // The menu hands focus back to its button as it closes, which would blur the rename field at once.
-  const renameRequested = useRef(false)
+  const [pickingIcon, setPickingIcon] = useState(false)
+  // The menu hands focus back to its button as it closes, which would blur a rename field or
+  // dialog opened from it at once, so those wait until it has closed.
+  const pendingAction = useRef<(() => void) | null>(null)
 
   function startRename() {
     setName(column.title)
@@ -438,17 +733,24 @@ function LaneContent({ column, count, onAdd, manage, children }: {
     menuButton.current?.focus()
   }
 
-  const menu: MenuEntry[] = manage ? [
-    { id: 'rename', text: 'Rename', icon: 'edit', onSelect: () => { renameRequested.current = true } },
+  const moves: MenuEntry[] = manage ? [
     ...(manage.isFirst ? [] : [{ id: 'left', text: 'Move left', icon: 'arrow-left' as const, onSelect: () => manage.onShift(-1) }]),
     ...(manage.isLast ? [] : [{ id: 'right', text: 'Move right', icon: 'arrow-right' as const, onSelect: () => manage.onShift(1) }]),
-    ...columnColors.map(({ intent, label }, index) => ({
-      id: 'color-' + intent,
+  ] : []
+  if (moves[0]) moves[0] = { ...moves[0], dividerBefore: true }
+  // Naming and look first (icon sits right above the colors), then arranging, then deleting.
+  const menu: MenuEntry[] = manage ? [
+    { id: 'rename', text: 'Rename', icon: 'edit', onSelect: () => { pendingAction.current = startRename } },
+    { id: 'icon', text: 'Icon…', icon: iconFor(column), onSelect: () => { pendingAction.current = () => setPickingIcon(true) } },
+    ...columnColors.map(({ color, label }, index) => ({
+      id: 'color-' + color,
       text: label,
-      selected: column.intent === intent,
+      icon: <span className={'color-swatch ' + colorClass(color)} aria-hidden="true" />,
+      selected: column.color === color,
       dividerTitle: index === 0 ? 'Color' : undefined,
-      onSelect: () => manage.onColor(intent),
+      onSelect: () => manage.onColor(color),
     })),
+    ...moves,
     ...(manage.isOnly ? [] : [{ id: 'delete', text: 'Delete column', icon: 'trash' as const, dividerBefore: true, onSelect: manage.onDelete }]),
   ] : []
   const trigger = useRef<HTMLElement | null>(null)
@@ -506,6 +808,7 @@ function LaneContent({ column, count, onAdd, manage, children }: {
           </form>
         ) : (
           <div className="lane-title">
+            {column.icon && <Icon className={'lane-icon ' + colorClass(column.color)} icon={column.icon as IconName} aria-hidden="true" />}
             <H2 id={column.id + '-heading'} onDoubleClick={manage ? startRename : undefined}>{column.title}</H2>
             <Tag minimal aria-label={count + (count === 1 ? ' card' : ' cards')}>{count}</Tag>
           </div>
@@ -517,9 +820,9 @@ function LaneContent({ column, count, onAdd, manage, children }: {
               label={column.title + ' column options'}
               placement="bottom-end"
               onClosed={() => {
-                if (!renameRequested.current) return
-                renameRequested.current = false
-                startRename()
+                const action = pendingAction.current
+                pendingAction.current = null
+                action?.()
               }}
             >
               <Button
@@ -544,6 +847,16 @@ function LaneContent({ column, count, onAdd, manage, children }: {
           />
         </div>
       </header>
+      {pickingIcon && manage && (
+        <IconPickerDialog
+          column={column}
+          onPick={(icon) => {
+            manage.onIcon(icon)
+            setPickingIcon(false)
+          }}
+          onClose={() => setPickingIcon(false)}
+        />
+      )}
       {children}
       <Button
         className="add-card-trigger"
@@ -585,6 +898,24 @@ function LaneContent({ column, count, onAdd, manage, children }: {
     </>
   )
 }
+/** One row of the card dialog's property list: an icon and name, then the control. */
+function Property({ icon, label, htmlFor, children }: {
+  icon: IconName
+  label: string
+  htmlFor?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="task-property">
+      <label className="task-property-label" htmlFor={htmlFor}>
+        <Icon icon={icon} size={14} />
+        {label}
+      </label>
+      <div className="task-property-value">{children}</div>
+    </div>
+  )
+}
+
 function TaskDetails({ task, columns, modules, people, onChange, onMove }: {
   task: Task
   columns: BoardColumn[]
@@ -594,6 +925,7 @@ function TaskDetails({ task, columns, modules, people, onChange, onMove }: {
   onMove: (column: string) => void
 }) {
   const [itemTitle, setItemTitle] = useState('')
+  const done = task.checklist.filter((item) => item.done).length
 
   function addItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -603,92 +935,159 @@ function TaskDetails({ task, columns, modules, people, onChange, onMove }: {
   }
 
   return (
-    <DialogBody>
-      <FormGroup label="Title" labelFor="task-title">
-        <InputGroup id="task-title" value={task.title} onChange={(event) => onChange({ title: event.currentTarget.value })} />
-      </FormGroup>
-      <FormGroup label="Move to" labelFor="task-column">
-        <Dropdown
-          id="task-column"
-          value={task.columnId}
-          options={columns.map(({ id, title }) => ({ value: id, label: title }))}
-          onChange={(value) => {
-            const column = columns.find(({ id }) => id === value)
-            if (column) onMove(column.id)
-          }}
-        />
-      </FormGroup>
-      <FormGroup label="Module" labelFor="task-module">
-        <Dropdown
-          id="task-module"
-          fill
-          value={task.moduleId}
-          options={[{ value: '', label: 'No module' }, ...modules.map(({ id, name }) => ({ value: id, label: name }))]}
-          onChange={(moduleId) => onChange({ moduleId })}
-        />
-      </FormGroup>
-      <FormGroup label="Description" labelFor="task-description">
-        <TextArea fill rows={3} id="task-description" value={task.description} onChange={(event) => onChange({ description: event.currentTarget.value })} />
-      </FormGroup>
-      <FormGroup label="Labels" labelFor="task-labels">
-        <InputGroup id="task-labels" placeholder="Separate labels with commas" value={task.labels} onChange={(event) => onChange({ labels: event.currentTarget.value })} />
-      </FormGroup>
-      <div className="task-metadata-fields">
-        <FormGroup label="Assignee" labelFor="task-assignee">
+    <DialogBody className="task-details">
+      <textarea
+        className="task-title-input"
+        aria-label="Title"
+        placeholder="Untitled card"
+        rows={1}
+        maxLength={200}
+        value={task.title}
+        // The title is one line: Enter would otherwise insert a newline the server keeps.
+        onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }}
+        onChange={(event) => onChange({ title: event.currentTarget.value.replace(/\n/g, ' ') })}
+      />
+      <TextArea
+        className="task-description-input"
+        aria-label="Description"
+        placeholder="Add a description…"
+        autoResize
+        fill
+        value={task.description}
+        onChange={(event) => onChange({ description: event.currentTarget.value })}
+      />
+
+      <section className="task-section" aria-labelledby="task-properties-heading">
+        <h3 id="task-properties-heading" className="task-section-heading">Properties</h3>
+        <Property icon="layout-skew-grid" label="Status" htmlFor="task-column">
           <Dropdown
-            id="task-assignee"
-            fill
-            value={task.assigneeId}
-            options={[
-              { value: '', label: 'Unassigned' },
-              ...people.map(({ id, username }) => ({ value: id, label: '@' + username })),
-              // Keep showing someone who has since left, rather than silently blanking the field.
-              ...(task.assigneeId && !people.some(({ id }) => id === task.assigneeId)
-                ? [{ value: task.assigneeId, label: 'Former member' }]
-                : []),
-            ]}
-            onChange={(assigneeId) => onChange({ assigneeId })}
+            id="task-column"
+            minimal
+            value={task.columnId}
+            options={columns.map((column) => ({
+              value: column.id,
+              label: column.title,
+              icon: <Icon icon={iconFor(column)} className={'lane-icon ' + colorClass(column.color)} />,
+            }))}
+            onChange={(value) => {
+              if (columns.some(({ id }) => id === value)) onMove(value)
+            }}
           />
-        </FormGroup>
-        <FormGroup label="Due date" labelFor="task-due-date">
+        </Property>
+        <Property icon="flag" label="Urgency" htmlFor="task-urgency">
+          <Dropdown
+            id="task-urgency"
+            minimal
+            value={task.urgency}
+            options={urgencies.map(({ value, label, icon, color }) => ({
+              value,
+              label,
+              icon: <Icon icon={icon} className={'lane-icon ' + colorClass(color)} />,
+            }))}
+            onChange={(urgency) => onChange({ urgency })}
+          />
+        </Property>
+        <Property icon="person" label="Assignees" htmlFor="task-assignee">
+          <AssigneeSelect
+            id="task-assignee"
+            value={task.assigneeIds}
+            people={people}
+            onChange={(assigneeIds) => onChange({ assigneeIds })}
+          />
+        </Property>
+        <Property icon="calendar" label="Due date" htmlFor="task-due-date">
           <Suspense fallback={<InputGroup id="task-due-date" disabled />}>
             <DateInput
-              fill
+              className="task-date-input"
               dateFnsFormat="yyyy-MM-dd"
               timezone="UTC"
+              placeholder="Add due date"
               value={task.dueDate ? task.dueDate + 'T00:00:00Z' : null}
-              inputProps={{ id: 'task-due-date', leftIcon: 'calendar' }}
-              popoverProps={{ usePortal: false }}
+              inputProps={{ id: 'task-due-date' }}
+              popoverProps={{ usePortal: false, placement: 'bottom-start' }}
               showActionsBar
               onChange={(date, userChange) => {
                 if (userChange) onChange({ dueDate: date?.slice(0, 10) ?? '' })
               }}
             />
           </Suspense>
-        </FormGroup>
-      </div>
-      <H2 className="checklist-heading">Checklist</H2>
-      <ul className="task-checklist">
-        {task.checklist.map((item) => (
-          <li key={item.id}>
-            <Checkbox
-              label={item.title}
-              checked={item.done}
-              onChange={(event) => {
-                const done = event.currentTarget.checked
-                onChange({ checklist: task.checklist.map((entry) => entry.id === item.id ? { ...entry, done } : entry) })
-              }}
-            />
-            <Button variant="minimal" aria-label={'Remove ' + item.title} onClick={() => onChange({ checklist: task.checklist.filter((entry) => entry.id !== item.id) })}>
-              Remove
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <form className="add-card" onSubmit={addItem}>
-        <InputGroup aria-label="New checklist item" placeholder="Checklist item" value={itemTitle} onChange={(event) => setItemTitle(event.currentTarget.value)} />
-        <Button type="submit" disabled={!itemTitle.trim()}>Add item</Button>
-      </form>
+        </Property>
+        <Property icon="cube" label="Module" htmlFor="task-module">
+          <Dropdown
+            id="task-module"
+            minimal
+            className={task.moduleId ? undefined : 'is-empty'}
+            value={task.moduleId}
+            options={[
+              { value: '', label: 'No module' },
+              ...modules.map(({ id, name }) => ({ value: id, label: name, icon: 'cube' as const })),
+            ]}
+            onChange={(moduleId) => onChange({ moduleId })}
+          />
+        </Property>
+        <Property icon="tag" label="Labels" htmlFor="task-labels">
+          <input
+            id="task-labels"
+            className="task-inline-input"
+            placeholder="Add labels, separated by commas"
+            value={task.labels}
+            onChange={(event) => onChange({ labels: event.currentTarget.value })}
+          />
+        </Property>
+      </section>
+
+      <section className="task-section" aria-labelledby="task-checklist-heading">
+        <div className="task-section-header">
+          <h3 id="task-checklist-heading" className="task-section-heading">Checklist</h3>
+          {task.checklist.length > 0 && (
+            <span className="bp6-text-muted task-checklist-count">{done}/{task.checklist.length}</span>
+          )}
+        </div>
+        {task.checklist.length > 0 && (
+          <ProgressBar
+            className="task-checklist-progress"
+            animate={false}
+            stripes={false}
+            intent={done === task.checklist.length ? 'success' : 'none'}
+            value={done / task.checklist.length}
+            aria-label={done + ' of ' + task.checklist.length + ' checklist items complete'}
+          />
+        )}
+        <ul className="task-checklist">
+          {task.checklist.map((item) => (
+            <li key={item.id}>
+              <Checkbox
+                label={item.title}
+                checked={item.done}
+                className={item.done ? 'is-done' : undefined}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked
+                  onChange({ checklist: task.checklist.map((entry) => entry.id === item.id ? { ...entry, done: checked } : entry) })
+                }}
+              />
+              <Button
+                className="task-checklist-remove"
+                variant="minimal"
+                size="small"
+                icon="cross"
+                aria-label={'Remove ' + item.title}
+                onClick={() => onChange({ checklist: task.checklist.filter((entry) => entry.id !== item.id) })}
+              />
+            </li>
+          ))}
+        </ul>
+        <form className="task-checklist-add" onSubmit={addItem}>
+          <Icon icon="plus" size={14} />
+          <input
+            className="task-inline-input"
+            aria-label="New checklist item"
+            placeholder="Add an item"
+            value={itemTitle}
+            onChange={(event) => setItemTitle(event.currentTarget.value)}
+          />
+          {itemTitle.trim() && <Button type="submit" size="small" intent="primary">Add</Button>}
+        </form>
+      </section>
     </DialogBody>
   )
 }

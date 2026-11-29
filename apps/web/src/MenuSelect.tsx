@@ -2,17 +2,21 @@ import { Menu, MenuDivider, MenuItem } from '@blueprintjs/core'
 import type { IconName, Placement } from '@blueprintjs/core'
 import { Select } from '@blueprintjs/select'
 import { Fragment, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 export interface MenuEntry {
   id: string
   text: string
-  icon?: IconName
+  icon?: IconName | ReactElement
   /** Shows a tick, for radio-style entries. */
   selected?: boolean
   /** Renders a divider (with an optional title) above this entry. */
   dividerBefore?: boolean
   dividerTitle?: string
+  /** Destructive action: shown in the danger color. */
+  danger?: boolean
+  /** Keep the menu open after choosing this entry, for toggles. */
+  keepOpen?: boolean
   onSelect: () => void
 }
 
@@ -45,6 +49,8 @@ export function MenuSelect({ entries, label, placement = 'bottom-start', fill, o
           icon={entry.icon}
           text={entry.text}
           selected={entry.selected}
+          intent={entry.danger ? 'danger' : undefined}
+          shouldDismissPopover={!entry.keepOpen}
           roleStructure={entry.selected === undefined ? 'menuitem' : 'listoption'}
           onClick={handleClick}
           onFocus={handleFocus}

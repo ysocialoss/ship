@@ -1,9 +1,9 @@
-import { Dialog, DialogBody, Spinner } from '@blueprintjs/core'
+import { Spinner } from '@blueprintjs/core'
 import { useEffect, useState } from 'react'
 import { authApi, type User } from './api'
 import App from './App'
 import { AuthPage } from './AuthPage'
-import { TwoFactorSettings } from './TwoFactorSettings'
+import { ChangePasswordPage } from './ChangePasswordPage'
 
 export function Root() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -25,33 +25,22 @@ export function Root() {
       />
     )
   }
+  const logout = () => {
+    void authApi.logout().finally(() => {
+      setPromptTotp(false)
+      setUser(null)
+    })
+  }
+  if (user.mustChangePassword) {
+    return <ChangePasswordPage user={user} onChanged={setUser} onLogout={logout} />
+  }
   return (
-    <>
-      <App
-        user={user}
-        onUserChange={setUser}
-        onLogout={() => {
-          void authApi.logout().finally(() => {
-            setPromptTotp(false)
-            setUser(null)
-          })
-        }}
-      />
-      <Dialog
-        isOpen={promptTotp && !user.totpEnabled}
-        onClose={() => setPromptTotp(false)}
-        title="Secure your account"
-        icon="shield"
-        canOutsideClickClose={false}
-      >
-        <DialogBody>
-          <p className="tfa-text">
-            Add a second step to sign-in with an authenticator app. It only takes a minute and protects your
-            account if your password is ever leaked.
-          </p>
-          <TwoFactorSettings user={user} onUserChange={setUser} startSetup onClose={() => setPromptTotp(false)} />
-        </DialogBody>
-      </Dialog>
-    </>
+    <App
+      user={user}
+      onUserChange={setUser}
+      promptTotp={promptTotp}
+      onPromptTotpClose={() => setPromptTotp(false)}
+      onLogout={logout}
+    />
   )
 }

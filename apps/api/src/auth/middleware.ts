@@ -20,12 +20,28 @@ export class HttpError extends Error {
   }
 }
 
-/** Requires a fully authenticated session (password and, if enabled, TOTP). */
+/**
+ * Requires a fully authenticated session (password and, if enabled, TOTP) on an account that has
+ * picked its own password. Accounts still on a temporary password get a 403 they can act on.
+ */
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  await requireSession(req, res);
+  if (req.auth!.user.mustChangePassword) {
+    throw new HttpError(403, 'Choose a new password before using ship');
+  }
+  next();
+}
+
+/** Like requireAuth, but also lets in accounts on a temporary password (to read who they are and change it). */
+export async function requireAuthAllowingTempPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+  await requireSession(req, res);
+  next();
+}
+
+async function requireSession(req: Request, res: Response): Promise<void> {
   const auth = await validateSession(req, res);
   if (!auth || !auth.session.mfaVerified) throw new HttpError(401, 'Not authenticated');
   req.auth = auth;
-  next();
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);

@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { z } from 'zod';
 import { checkOrigin, HttpError } from './src/auth/middleware.ts';
 import { authRouter } from './src/auth/routes.ts';
+import { importRouter } from './src/import/routes.ts';
 import { projectsRouter, usersRouter } from './src/projects/routes.ts';
 import { deleteExpiredSessions } from './src/auth/session.ts';
 import { pool } from './src/db/index.ts';
@@ -24,6 +25,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRouter);
 app.use('/api/projects', projectsRouter);
 app.use('/api/users', usersRouter);
+app.use('/api/import', importRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });

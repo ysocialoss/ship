@@ -1,6 +1,7 @@
-import { Button, Callout, Card, FormGroup, H3, InputGroup, Intent, Tab, Tabs } from '@blueprintjs/core'
-import { type FormEvent, useState } from 'react'
+import { Button, Callout, Card, Classes, FormGroup, H3, InputGroup, Intent, Tab, Tabs } from '@blueprintjs/core'
+import { type FormEvent, useState, useSyncExternalStore } from 'react'
 import { ApiError, authApi, type User } from './api'
+import { darkPreference } from './media'
 
 type Props = { onAuthenticated: (user: User) => void }
 type Mode = 'login' | 'register'
@@ -13,6 +14,9 @@ export function AuthPage({ onAuthenticated }: Props) {
   const [code, setCode] = useState('')
   const [error, setError] = useState<ApiError | null>(null)
   const [loading, setLoading] = useState(false)
+  // Signed out, there is no saved appearance choice, so follow the system theme.
+  const darkMode = useSyncExternalStore(darkPreference.subscribe, darkPreference.getSnapshot)
+  const pageClass = darkMode ? `auth-page app-shell ${Classes.DARK}` : 'auth-page app-shell'
 
   async function run(action: () => Promise<void>) {
     setLoading(true)
@@ -66,8 +70,12 @@ export function AuthPage({ onAuthenticated }: Props) {
 
   if (step === 'totp') {
     return (
-      <div className="auth-page">
+      <div className={pageClass}>
       <Card className="auth-card">
+        <div className="auth-brand">
+          <span className="ship-logo ship-logo-lg" aria-hidden="true" />
+          <span>Ship</span>
+        </div>
         <H3>Two-factor authentication</H3>
         <form className="auth-form" onSubmit={(event: FormEvent) => { event.preventDefault(); submitCode(code) }}>
           <FormGroup label="Code" labelFor="totp-code" helperText="Enter the 6-digit code from your app, or a recovery code.">
@@ -96,8 +104,12 @@ export function AuthPage({ onAuthenticated }: Props) {
   }
 
   return (
-    <div className="auth-page">
+    <div className={pageClass}>
     <Card className="auth-card">
+      <div className="auth-brand">
+        <span className="ship-logo ship-logo-lg" aria-hidden="true" />
+        <span>Ship</span>
+      </div>
       <Tabs
         id="auth-mode"
         selectedTabId={mode}

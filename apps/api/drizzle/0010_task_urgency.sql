@@ -1,0 +1,1 @@
+ALTER TABLE "tasks" ADD COLUMN "urgency" text DEFAULT 'none' NOT NULL;

@@ -3,7 +3,9 @@ import { type Request, type Response, Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import { recoveryCodes, sessions, type User, users } from '../db/schema.ts';
-import { credentialLimiter, HttpError, noStore, registerLimiter, requireAuth } from './middleware.ts';
+import {
+  credentialLimiter, HttpError, noStore, registerLimiter, requireAuth, requireAuthAllowingTempPassword,
+} from './middleware.ts';
 import { burnPasswordCheck, hashPassword, needsRehash, verifyPassword } from './password.ts';
 import {
   clearSessionCookie,
@@ -22,7 +24,7 @@ const MAX_MFA_ATTEMPTS = 5;
 // Validation
 // ---------------------------------------------------------------------------
 
-const username = z
+export const username = z
   .string()
   .trim()
   .transform((v) => v.normalize('NFKC').toLowerCase())
@@ -63,7 +65,13 @@ const changePasswordBody = z.object({ currentPassword: anyPassword, newPassword 
 const invalidCredentials = () => new HttpError(401, 'Invalid username or password');
 
 function publicUser(user: User) {
-  return { id: user.id, username: user.username, totpEnabled: user.totpEnabled, createdAt: user.createdAt };
+  return {
+    id: user.id,
+    username: user.username,
+    totpEnabled: user.totpEnabled,
+    mustChangePassword: user.mustChangePassword,
+    createdAt: user.createdAt,
+  };
 }
 
 function auth(req: Request) {
@@ -225,11 +233,11 @@ authRouter.post('/logout', async (req, res) => {
   res.status(204).end();
 });
 
-authRouter.get('/me', requireAuth, (req, res) => {
+authRouter.get('/me', requireAuthAllowingTempPassword, (req, res) => {
   res.json({ user: publicUser(auth(req).user) });
 });
 
-authRouter.post('/password', credentialLimiter, requireAuth, async (req, res) => {
+authRouter.post('/password', credentialLimiter, requireAuthAllowingTempPassword, async (req, res) => {
   const { user, session } = auth(req);
   const body = changePasswordBody.parse(req.body);
   if (!(await verifyPassword(user.passwordHash, body.currentPassword))) {
@@ -238,12 +246,19 @@ authRouter.post('/password', credentialLimiter, requireAuth, async (req, res) =>
   if (body.newPassword.toLowerCase() === user.username) {
     throw new HttpError(400, 'Password must not match your username');
   }
+  if (body.newPassword === body.currentPassword) {
+    throw new HttpError(400, 'Choose a password different from the current one');
+  }
 
-  await db.update(users).set({ passwordHash: await hashPassword(body.newPassword) }).where(eq(users.id, user.id));
+  const [updated] = await db
+    .update(users)
+    .set({ passwordHash: await hashPassword(body.newPassword), mustChangePassword: false })
+    .where(eq(users.id, user.id))
+    .returning();
   // Sign out every other device, and rotate this one's token.
   await invalidateOtherSessions(user.id, session.id);
   await rotateSession(req, res, user.id, session.id);
-  res.status(204).end();
+  res.json({ user: publicUser(updated!) });
 });
 
 // --- TOTP enrollment -------------------------------------------------------
