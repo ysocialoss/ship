@@ -356,7 +356,7 @@ export function CreateProjectDialog({ isOpen, onClose, onCreate }: {
               id="create-project-name"
               autoFocus
               autoComplete="off"
-              placeholder="e.g. Website relaunch"
+              placeholder="e.g. ysocial"
               value={name}
               onChange={(event) => setName(event.currentTarget.value)}
             />
