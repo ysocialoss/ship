@@ -72,11 +72,14 @@ test('states become ordered columns, unused triage states are dropped', () => {
 test('work items carry labels, module, due date, assignees and a footer', () => {
   const rows = mapPlaneProject(dump(), opts);
   const parent = rows.tasks.find((t) => t.title === 'Parent')!;
-  assert.equal(parent.labels, 'bug, a b, Cycle: Sprint 4, Module: Docs');
+  assert.equal(parent.labels, 'bug, a b, Cycle: Sprint 4');
   assert.equal(parent.urgency, 'high');
   assert.equal(rows.tasks.find((t) => t.title === 'Child done')!.urgency, 'low');
   assert.equal(parent.dueDate, '2026-12-01');
-  assert.equal(parent.moduleId, rows.modules[0]!.id);
+  assert.deepEqual(
+    rows.taskModules.filter((row) => row.taskId === parent.id).map((row) => row.moduleId),
+    rows.modules.map((module) => module.id),
+  );
   assert.match(parent.description, /^Hello world & co/);
   assert.match(parent.description, /Imported from Plane: WEB-1/);
   assert.match(parent.description, /without a ship account: ghost/);

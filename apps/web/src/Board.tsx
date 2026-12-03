@@ -4,6 +4,7 @@ import {
 } from '@blueprintjs/core'
 import { AssigneeSelect } from './AssigneeSelect'
 import { Dropdown } from './Dropdown'
+import { ModuleSelect } from './ModuleSelect'
 import { MenuSelect } from './MenuSelect'
 import type { MenuEntry } from './MenuSelect'
 import {
@@ -81,7 +82,6 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
   const draggedColumn = columns.find((column) => column.id === dragged?.columnId)
   const deleting = columns.find((column) => column.id === deletingId)
   const deletingCard = tasks.find((task) => task.id === deletingCardId)
-  const selectedColumn = columns.find((column) => column.id === selected?.columnId)
 
   const detectCollision: CollisionDetection = (args) => {
     const hits = pointerWithin(args)
@@ -178,7 +178,7 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
   function addTask(columnId: string, title: string) {
     const task: Task = {
       id: crypto.randomUUID(), columnId, title,
-      description: '', labels: '', assigneeIds: [], dueDate: '', urgency: 'low', moduleId: '', checklist: [],
+      description: '', labels: '', assigneeIds: [], dueDate: '', urgency: 'low', moduleIds: [], checklist: [],
     }
     saveTasks([...tasks, task])
     setAnnouncement(title + ' added to ' + columnTitle(columnId))
@@ -357,31 +357,15 @@ export function Board({ columns, tasks, modules, people, editable, onChange }: {
           onClear={() => setCheckedIds(new Set())}
         />
       )}
-      <Dialog
-        isOpen={selected !== undefined}
+      <TaskDialog
+        task={selected}
+        columns={columns}
+        modules={modules}
+        people={people}
         onClose={() => setSelectedId(null)}
-        className="task-dialog"
-        aria-label="Card details"
-        title={selectedColumn && (
-          <span className="task-dialog-crumb">
-            <Icon icon={iconFor(selectedColumn)} className={'lane-icon ' + colorClass(selectedColumn.color)} size={14} />
-            {selectedColumn.title}
-          </span>
-        )}
-        usePortal={false}
-      >
-        {selected && (
-          <TaskDetails
-            key={selected.id}
-            task={selected}
-            columns={columns}
-            modules={modules}
-            people={people}
-            onChange={(changes) => updateTask(selected.id, changes)}
-            onMove={(column) => moveTask(selected.id, column)}
-          />
-        )}
-      </Dialog>
+        onChange={updateTask}
+        onMove={moveTask}
+      />
       {deletingCard && (
         <Dialog
           isOpen
@@ -899,7 +883,7 @@ function LaneContent({ column, count, onAdd, manage, children }: {
   )
 }
 /** One row of the card dialog's property list: an icon and name, then the control. */
-function Property({ icon, label, htmlFor, children }: {
+export function Property({ icon, label, htmlFor, children }: {
   icon: IconName
   label: string
   htmlFor?: string
@@ -913,6 +897,46 @@ function Property({ icon, label, htmlFor, children }: {
       </label>
       <div className="task-property-value">{children}</div>
     </div>
+  )
+}
+
+/** The card dialog, shared by the board and the Modules page. Open while there is a task. */
+export function TaskDialog({ task, columns, modules, people, onClose, onChange, onMove }: {
+  task?: Task
+  columns: BoardColumn[]
+  modules: Module[]
+  people: Assignable[]
+  onClose: () => void
+  onChange: (id: string, changes: Partial<Omit<Task, 'id' | 'columnId'>>) => void
+  onMove: (id: string, columnId: string) => void
+}) {
+  const column = columns.find((entry) => entry.id === task?.columnId)
+  return (
+    <Dialog
+      isOpen={task !== undefined}
+      onClose={onClose}
+      className="task-dialog"
+      aria-label="Card details"
+      title={column && (
+        <span className="task-dialog-crumb">
+          <Icon icon={iconFor(column)} className={'lane-icon ' + colorClass(column.color)} size={14} />
+          {column.title}
+        </span>
+      )}
+      usePortal={false}
+    >
+      {task && (
+        <TaskDetails
+          key={task.id}
+          task={task}
+          columns={columns}
+          modules={modules}
+          people={people}
+          onChange={(changes) => onChange(task.id, changes)}
+          onMove={(columnId) => onMove(task.id, columnId)}
+        />
+      )}
+    </Dialog>
   )
 }
 
@@ -1012,17 +1036,12 @@ function TaskDetails({ task, columns, modules, people, onChange, onMove }: {
             />
           </Suspense>
         </Property>
-        <Property icon="cube" label="Module" htmlFor="task-module">
-          <Dropdown
+        <Property icon="cube" label="Modules" htmlFor="task-module">
+          <ModuleSelect
             id="task-module"
-            minimal
-            className={task.moduleId ? undefined : 'is-empty'}
-            value={task.moduleId}
-            options={[
-              { value: '', label: 'No module' },
-              ...modules.map(({ id, name }) => ({ value: id, label: name, icon: 'cube' as const })),
-            ]}
-            onChange={(moduleId) => onChange({ moduleId })}
+            value={task.moduleIds}
+            modules={modules}
+            onChange={(moduleIds) => onChange({ moduleIds })}
           />
         </Property>
         <Property icon="tag" label="Labels" htmlFor="task-labels">

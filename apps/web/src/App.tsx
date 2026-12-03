@@ -11,7 +11,9 @@ import { PlaneImportDialog } from './PlaneImportDialog'
 import { jobTitle, usePlaneImport } from './planeImport'
 import { darkPreference, desktopLayout } from './media'
 import { MenuSelect } from './MenuSelect'
-import { CreateProjectDialog, IntakeView, ModulesView, ProjectsDialog } from './ProjectViews'
+import { IntakeView } from './Intake'
+import { ModulesView } from './Modules'
+import { CreateProjectDialog, ProjectsDialog } from './ProjectViews'
 import { parseRoute, projectPath, projectViews } from './routing'
 import type { Route } from './routing'
 import { TwoFactorSettings } from './TwoFactorSettings'
@@ -405,9 +407,21 @@ function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose }: Ap
                 onChange={(changes) => updateProjectData({ ...activeData, ...changes })}
               />
             ) : projectRoute.view === 'modules' ? (
-              <ModulesView data={activeData} onChange={updateProjectData} />
+              <ModulesView
+                key={projectRoute.projectId}
+                data={activeData}
+                people={activeProject ? assignablePeople(activeProject) : []}
+                editable={activeProject ? canEdit(activeProject) : false}
+                onChange={updateProjectData}
+              />
             ) : (
-              <IntakeView data={activeData} onChange={updateProjectData} />
+              <IntakeView
+                key={projectRoute.projectId}
+                data={activeData}
+                people={activeProject ? assignablePeople(activeProject) : []}
+                editable={activeProject ? canEdit(activeProject) : false}
+                onChange={updateProjectData}
+              />
             )
           ) : (
             <main className="workspace-view">

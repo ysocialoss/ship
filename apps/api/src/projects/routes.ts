@@ -14,6 +14,7 @@ import {
   projectMembers,
   projects,
   taskAssignees,
+  taskModules,
   tasks,
   taskUrgencies,
   users,
@@ -53,8 +54,10 @@ const taskFields = z.object({
     .transform((v) => [...new Set(v)]),
   dueDate: z.union([z.literal(''), z.iso.date()]),
   urgency: z.enum(taskUrgencies),
-  /** '' or null clears the module. */
-  moduleId: z.union([id, z.literal(''), z.null()]).transform((v) => v || null),
+  moduleIds: z
+    .array(id)
+    .max(100)
+    .transform((v) => [...new Set(v)]),
   checklist: z.array(checklistItem).max(500),
 });
 const taskCreate = taskFields
@@ -131,13 +134,13 @@ function paramId(req: Request, key: string): string {
   return parsed.data;
 }
 
-async function assertModuleInProject(projectId: string, moduleId: string | null | undefined) {
-  if (!moduleId) return;
-  const [found] = await db
+async function assertModulesInProject(projectId: string, moduleIds: string[] | undefined) {
+  if (!moduleIds?.length) return;
+  const found = await db
     .select({ id: modules.id })
     .from(modules)
-    .where(and(eq(modules.id, moduleId), eq(modules.projectId, projectId)));
-  if (!found) throw new HttpError(400, 'Module does not belong to this project');
+    .where(and(inArray(modules.id, moduleIds), eq(modules.projectId, projectId)));
+  if (found.length !== moduleIds.length) throw new HttpError(400, 'Modules must belong to this project');
 }
 
 async function assertColumnInProject(projectId: string, columnId: string | undefined) {
@@ -259,15 +262,39 @@ async function serializeProject(project: Project, role: Role) {
   return { ...rest, owner: owner?.username ?? '', myRole: role, people };
 }
 
-/** The client uses '' for "none". */
-const serializeTask = <T extends { id: string; moduleId: string | null }>(t: T, assignees: Map<string, string[]>) => ({
+/** Replaces the modules a task is in. */
+async function setModules(tx: Tx, taskId: string, moduleIds: string[]) {
+  await tx.delete(taskModules).where(eq(taskModules.taskId, taskId));
+  if (moduleIds.length) {
+    await tx
+      .insert(taskModules)
+      .values(moduleIds.map((moduleId) => ({ taskId, moduleId })))
+      .onConflictDoNothing();
+  }
+}
+
+/** Module ids for each of the given tasks, in the order the modules were made. */
+async function modulesByTask(taskIds: string[]): Promise<Map<string, string[]>> {
+  const byTask = new Map<string, string[]>();
+  if (!taskIds.length) return byTask;
+  const rows = await db
+    .select({ taskId: taskModules.taskId, moduleId: taskModules.moduleId })
+    .from(taskModules)
+    .innerJoin(modules, eq(modules.id, taskModules.moduleId))
+    .where(inArray(taskModules.taskId, taskIds))
+    .orderBy(asc(modules.createdAt));
+  for (const { taskId, moduleId } of rows) byTask.set(taskId, [...(byTask.get(taskId) ?? []), moduleId]);
+  return byTask;
+}
+
+const serializeTask = <T extends { id: string }>(t: T, assignees: Map<string, string[]>, inModules: Map<string, string[]>) => ({
   ...t,
-  moduleId: t.moduleId ?? '',
+  moduleIds: inModules.get(t.id) ?? [],
   assigneeIds: assignees.get(t.id) ?? [],
 });
 
-async function serializeOneTask<T extends { id: string; moduleId: string | null }>(project: Project, t: T) {
-  return serializeTask(t, await assigneesByTask(project, [t.id]));
+async function serializeOneTask<T extends { id: string }>(project: Project, t: T) {
+  return serializeTask(t, await assigneesByTask(project, [t.id]), await modulesByTask([t.id]));
 }
 
 // ---------------------------------------------------------------------------
@@ -370,12 +397,13 @@ projectsRouter.get('/:projectId', async (req, res) => {
     db.select().from(modules).where(eq(modules.projectId, project.id)).orderBy(asc(modules.createdAt)),
     db.select().from(intakeItems).where(eq(intakeItems.projectId, project.id)).orderBy(asc(intakeItems.createdAt)),
   ]);
-  const assignees = await assigneesByTask(project, taskRows.map((t) => t.id));
+  const taskIds = taskRows.map((t) => t.id);
+  const [assignees, inModules] = await Promise.all([assigneesByTask(project, taskIds), modulesByTask(taskIds)]);
   res.json({
     project: await serializeProject(project, role),
     data: {
       columns: columnRows,
-      tasks: taskRows.map((t) => serializeTask(t, assignees)),
+      tasks: taskRows.map((t) => serializeTask(t, assignees, inModules)),
       modules: moduleRows,
       intake: intakeRows,
     },
@@ -503,13 +531,14 @@ projectsRouter.post('/:projectId/tasks', async (req, res) => {
   const { project } = await projectAccess(req, 'edit');
   const body = taskCreate.parse(req.body);
   await assertColumnInProject(project.id, body.columnId);
-  await assertModuleInProject(project.id, body.moduleId);
-  const { assigneeIds, ...fields } = body;
+  await assertModulesInProject(project.id, body.moduleIds);
+  const { assigneeIds, moduleIds, ...fields } = body;
   await assertAssignable(project, assigneeIds);
   const task = await insertOnce(() =>
     db.transaction(async (tx) => {
       const [created] = await tx.insert(tasks).values({ ...fields, projectId: project.id }).returning();
       if (assigneeIds?.length) await setAssignees(tx, project.id, created!.id, assigneeIds);
+      if (moduleIds?.length) await setModules(tx, created!.id, moduleIds);
       return created!;
     }),
   );
@@ -520,12 +549,12 @@ projectsRouter.patch('/:projectId/tasks/:itemId', async (req, res) => {
   const { project } = await projectAccess(req, 'edit');
   const body = taskPatch.parse(req.body);
   await assertColumnInProject(project.id, body.columnId);
-  await assertModuleInProject(project.id, body.moduleId);
-  const { assigneeIds, ...fields } = body;
+  await assertModulesInProject(project.id, body.moduleIds);
+  const { assigneeIds, moduleIds, ...fields } = body;
   await assertAssignable(project, assigneeIds);
   const taskId = paramId(req, 'itemId');
   const task = await db.transaction(async (tx) => {
-    // An assignee-only change still touches the row, so updatedAt moves and a missing task is a 404.
+    // An assignee- or module-only change still touches the row, so updatedAt moves and a missing task is a 404.
     const rows = await tx
       .update(tasks)
       .set({ ...fields, updatedAt: new Date() })
@@ -533,6 +562,7 @@ projectsRouter.patch('/:projectId/tasks/:itemId', async (req, res) => {
       .returning();
     const updated = one(rows, 'Task');
     if (assigneeIds) await setAssignees(tx, project.id, taskId, assigneeIds);
+    if (moduleIds) await setModules(tx, taskId, moduleIds);
     return updated;
   });
   res.json({ task: await serializeOneTask(project, task) });
@@ -570,7 +600,7 @@ projectsRouter.patch('/:projectId/modules/:itemId', async (req, res) => {
   res.json({ module: one(rows, 'Module') });
 });
 
-/** Tasks in the module are kept and unassigned (FK is ON DELETE SET NULL). */
+/** Tasks in the module are kept; they just leave it (its task_modules rows cascade). */
 projectsRouter.delete('/:projectId/modules/:itemId', async (req, res) => {
   const { project } = await projectAccess(req, 'edit');
   one(

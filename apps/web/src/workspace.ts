@@ -19,8 +19,8 @@ export interface Task {
   assigneeIds: string[]
   dueDate: string
   urgency: Urgency
-  /** Id of the module this work item belongs to, or '' for none. */
-  moduleId: string
+  /** Ids of the modules this work item is in; empty for none. */
+  moduleIds: string[]
   checklist: ChecklistItem[]
 }
 
@@ -112,7 +112,7 @@ type Op =
   | { type: 'remove'; kind: Kind; id: string }
 
 const columnFields = ['title', 'color', 'icon'] as const
-const taskFields = ['columnId', 'title', 'description', 'labels', 'assigneeIds', 'dueDate', 'urgency', 'moduleId', 'checklist'] as const
+const taskFields = ['columnId', 'title', 'description', 'labels', 'assigneeIds', 'dueDate', 'urgency', 'moduleIds', 'checklist'] as const
 const moduleFields = ['name', 'description'] as const
 const intakeFields = ['title', 'description'] as const
 
@@ -185,7 +185,7 @@ export async function applyOps(projectId: string, ops: Op[]): Promise<void> {
 
 const legacyKey = 'ship.workspace.v1'
 
-type LegacyTask = Omit<Task, 'columnId'> & { column?: string }
+type LegacyTask = Omit<Task, 'columnId' | 'moduleIds'> & { column?: string; moduleId?: string }
 
 interface LegacyWorkspace {
   projects: { id: string; name: string; description?: string }[]
@@ -220,10 +220,10 @@ export async function importLocalWorkspace(): Promise<boolean> {
     await applyOps(project.id, diffProjectData(base, {
       ...data,
       columns,
-      tasks: data.tasks.map(({ column, ...task }) => ({
+      tasks: data.tasks.map(({ column, moduleId, ...task }) => ({
         ...task,
         columnId: (columns[legacyColumns.indexOf(column ?? '')] ?? columns[0]!).id,
-        moduleId: task.moduleId ?? '',
+        moduleIds: moduleId ? [moduleId] : [],
         // Free-text assignees from before can't be matched to accounts, so they are dropped.
         assigneeIds: [],
       })),

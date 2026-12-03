@@ -58,10 +58,10 @@ export interface ImportRows {
     labels: string;
     dueDate: string;
     urgency: TaskUrgency;
-    moduleId: string | null;
     checklist: ChecklistItem[];
   }[];
   assignees: { taskId: string; userId: string }[];
+  taskModules: { taskId: string; moduleId: string }[];
   intake: { id: string; title: string; description: string }[];
   /** Ship users to invite, by role. Never includes the owner. */
   invites: { userId: string; role: 'viewer' | 'editor' }[];
@@ -299,6 +299,7 @@ export function mapPlaneProject(dump: PlaneDump, opts: MapOptions): ImportRows {
   );
   const nextPosition = new Map<string, number>();
   const assignees: ImportRows['assignees'] = [];
+  const taskModules: ImportRows['taskModules'] = [];
   const invited = new Map<string, 'viewer' | 'editor'>();
 
   const tasks: ImportRows['tasks'] = sorted.map((issue) => {
@@ -307,12 +308,13 @@ export function mapPlaneProject(dump: PlaneDump, opts: MapOptions): ImportRows {
     const position = nextPosition.get(columnId) ?? 0;
     nextPosition.set(columnId, position + 1);
 
-    const moduleIds = (modulesOfIssue.get(issue.id) ?? []).filter((id) => moduleByPlane.has(id));
-    const [firstModule, ...otherModules] = moduleIds;
+    for (const planeId of modulesOfIssue.get(issue.id) ?? []) {
+      const module = moduleByPlane.get(planeId);
+      if (module) taskModules.push({ taskId, moduleId: module.id });
+    }
     const labels = [
       ...(issue.labels ?? []).map((id) => labelById.get(id)).filter((l): l is string => !!l),
       ...(cyclesOfIssue.get(issue.id) ?? []).map((id) => cycleById.get(id)).filter(Boolean).map((c) => `Cycle: ${c}`),
-      ...otherModules.map((id) => `Module: ${labelName(moduleByPlane.get(id)!.name)}`),
     ];
 
     // Assignees: everyone with a ship account; the rest are named in the footer.
@@ -363,7 +365,6 @@ export function mapPlaneProject(dump: PlaneDump, opts: MapOptions): ImportRows {
       labels: clip([...new Set(labels)].join(', '), MAX.labels),
       dueDate: /^\d{4}-\d{2}-\d{2}$/.test(issue.target_date ?? '') ? issue.target_date! : '',
       urgency: urgencyFromPriority(issue.priority),
-      moduleId: firstModule ? moduleByPlane.get(firstModule)!.id : null,
       checklist: [],
     };
   });
@@ -414,6 +415,7 @@ export function mapPlaneProject(dump: PlaneDump, opts: MapOptions): ImportRows {
     modules,
     tasks,
     assignees,
+    taskModules,
     intake,
     invites,
     stats,

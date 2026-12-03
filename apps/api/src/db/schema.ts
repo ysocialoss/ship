@@ -190,7 +190,6 @@ export const tasks = pgTable(
     dueDate: text('due_date').notNull().default(''),
     /** One of taskUrgencies. */
     urgency: text('urgency').$type<TaskUrgency>().notNull().default('low'),
-    moduleId: uuid('module_id').references(() => modules.id, { onDelete: 'set null' }),
     checklist: jsonb('checklist').$type<ChecklistItem[]>().notNull().default([]),
     ...timestamps,
   },
@@ -214,6 +213,21 @@ export const taskAssignees = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.taskId, t.userId] }), index('task_assignees_user_id_idx').on(t.userId)],
+);
+
+/** Which modules a task is in: any number of them. */
+export const taskModules = pgTable(
+  'task_modules',
+  {
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    moduleId: uuid('module_id')
+      .notNull()
+      .references(() => modules.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.moduleId] }), index('task_modules_module_id_idx').on(t.moduleId)],
 );
 
 export const intakeItems = pgTable(

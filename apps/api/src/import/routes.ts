@@ -6,7 +6,7 @@ import { HttpError, noStore, requireAuth } from '../auth/middleware.ts';
 import { hashPassword } from '../auth/password.ts';
 import { username as usernameSchema } from '../auth/routes.ts';
 import { db } from '../db/index.ts';
-import { boardColumns, intakeItems, modules, projectMembers, projects, taskAssignees, tasks, users } from '../db/schema.ts';
+import { boardColumns, intakeItems, modules, projectMembers, projects, taskAssignees, taskModules, tasks, users } from '../db/schema.ts';
 import {
   type ImportRows, mapPlaneProject, memberName, type PlaneDump, suggestUsername, usernameCandidates,
 } from './mapPlane.ts';
@@ -294,6 +294,7 @@ async function saveProject(ownerId: string, rows: ImportRows, createdIds: Set<st
         .onConflictDoNothing();
     }
     for (const part of chunks(rows.assignees)) await tx.insert(taskAssignees).values(part).onConflictDoNothing();
+    for (const part of chunks(rows.taskModules)) await tx.insert(taskModules).values(part).onConflictDoNothing();
     for (const part of chunks(rows.intake)) await tx.insert(intakeItems).values(part.map((i) => ({ ...i, projectId })));
   });
 }

@@ -1,4 +1,4 @@
-import { Button, Card, Classes, Dialog, DialogBody, DialogFooter, FormGroup, H1, H2, Icon, InputGroup, Tag, TextArea } from '@blueprintjs/core'
+import { Button, Classes, Dialog, DialogBody, DialogFooter, FormGroup, Icon, InputGroup, Tag } from '@blueprintjs/core'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from './api'
@@ -6,7 +6,7 @@ import { MenuSelect } from './MenuSelect'
 import { projectPath } from './routing'
 import { ShareDialog } from './ShareDialog'
 import { canEdit } from './workspace'
-import type { IntakeItem, Invite, Module, Project, ProjectData, ProjectRole, Task } from './workspace'
+import type { Invite, Project, ProjectData, ProjectRole } from './workspace'
 
 const roleLabel: Record<ProjectRole, string> = {
   owner: 'Owner',
@@ -368,136 +368,5 @@ export function CreateProjectDialog({ isOpen, onClose, onCreate }: {
         </>} />
       </form>
     </Dialog>
-  )
-}
-
-interface ProjectViewProps {
-  data: ProjectData
-  onChange: (data: ProjectData) => void
-}
-
-export function ModulesView({ data, onChange }: ProjectViewProps) {
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const trimmed = name.trim()
-    if (!trimmed) return
-    const module: Module = { id: crypto.randomUUID(), name: trimmed, description: description.trim() }
-    onChange({ ...data, modules: [...data.modules, module] })
-    setName('')
-    setDescription('')
-  }
-
-  function removeModule(moduleId: string) {
-    // Work items keep existing; they just lose their module.
-    const tasks: Task[] = data.tasks.map((task) => (task.moduleId === moduleId ? { ...task, moduleId: '' } : task))
-    onChange({ ...data, tasks, modules: data.modules.filter((module) => module.id !== moduleId) })
-  }
-
-  return (
-    <main className="workspace-view">
-      <H1 id="modules">Modules</H1>
-      <form className="project-form" onSubmit={submit}>
-        <FormGroup label="Name" labelFor="module-name">
-          <InputGroup id="module-name" placeholder="Module name" value={name} onChange={(event) => setName(event.currentTarget.value)} />
-        </FormGroup>
-        <FormGroup label="Description" labelFor="module-description">
-          <TextArea id="module-description" fill rows={2} value={description} onChange={(event) => setDescription(event.currentTarget.value)} />
-        </FormGroup>
-        <Button type="submit" intent="primary" disabled={!name.trim()}>Add module</Button>
-      </form>
-      {data.modules.length === 0 && <p>No modules yet.</p>}
-      <ul className="project-list">
-        {data.modules.map((module) => {
-          const count = data.tasks.filter((task) => task.moduleId === module.id).length
-          return (
-            <li key={module.id}>
-              <Card className="project-card">
-                <div className="project-card-header">
-                  <H2>{module.name}</H2>
-                  <Button variant="minimal" icon="trash" aria-label={'Remove module ' + module.name} onClick={() => removeModule(module.id)} />
-                </div>
-                {module.description && <p>{module.description}</p>}
-                <Tag minimal>{count} {count === 1 ? 'work item' : 'work items'}</Tag>
-              </Card>
-            </li>
-          )
-        })}
-      </ul>
-    </main>
-  )
-}
-
-export function IntakeView({ data, onChange }: ProjectViewProps) {
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const trimmed = title.trim()
-    if (!trimmed) return
-    const item: IntakeItem = {
-      id: crypto.randomUUID(),
-      title: trimmed,
-      description: description.trim(),
-      createdAt: new Date().toISOString(),
-    }
-    onChange({ ...data, intake: [item, ...data.intake] })
-    setTitle('')
-    setDescription('')
-  }
-
-  function accept(item: IntakeItem) {
-    const firstColumn = data.columns[0]
-    if (!firstColumn) return
-    const task: Task = {
-      id: crypto.randomUUID(),
-      columnId: firstColumn.id,
-      title: item.title,
-      description: item.description,
-      labels: '',
-      assigneeIds: [],
-      dueDate: '',
-      urgency: 'low',
-      moduleId: '',
-      checklist: [],
-    }
-    onChange({ ...data, tasks: [...data.tasks, task], intake: data.intake.filter((entry) => entry.id !== item.id) })
-  }
-
-  function decline(itemId: string) {
-    onChange({ ...data, intake: data.intake.filter((entry) => entry.id !== itemId) })
-  }
-
-  return (
-    <main className="workspace-view">
-      <H1 id="intake">Intake</H1>
-      <form className="project-form" onSubmit={submit}>
-        <FormGroup label="Title" labelFor="intake-title">
-          <InputGroup id="intake-title" placeholder="What needs doing?" value={title} onChange={(event) => setTitle(event.currentTarget.value)} />
-        </FormGroup>
-        <FormGroup label="Details" labelFor="intake-description">
-          <TextArea id="intake-description" fill rows={2} value={description} onChange={(event) => setDescription(event.currentTarget.value)} />
-        </FormGroup>
-        <Button type="submit" intent="primary" disabled={!title.trim()}>Add to intake</Button>
-      </form>
-      {data.intake.length === 0 && <p>No intake items yet.</p>}
-      <ul className="project-list">
-        {data.intake.map((item) => (
-          <li key={item.id}>
-            <Card className="project-card">
-              <H2>{item.title}</H2>
-              {item.description && <p>{item.description}</p>}
-              <div className="composer-actions">
-                <Button intent="primary" disabled={!data.columns[0]} onClick={() => accept(item)}>Accept to {data.columns[0]?.title ?? 'board'}</Button>
-                <Button variant="minimal" onClick={() => decline(item.id)}>Decline</Button>
-              </div>
-            </Card>
-          </li>
-        ))}
-      </ul>
-    </main>
   )
 }
