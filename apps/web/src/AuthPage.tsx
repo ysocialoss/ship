@@ -3,10 +3,16 @@ import { type FormEvent, useState, useSyncExternalStore } from 'react'
 import { ApiError, authApi, type User } from './api'
 import { darkPreference } from './media'
 
-type Props = { onAuthenticated: (user: User) => void }
+type Props = {
+  onAuthenticated: (user: User) => void
+  workspaceName: string
+  registrationOpen: boolean
+  /** Shown above the login form, e.g. why signing in is needed. */
+  note?: string
+}
 type Mode = 'login' | 'register'
 
-export function AuthPage({ onAuthenticated }: Props) {
+export function AuthPage({ onAuthenticated, workspaceName, registrationOpen, note }: Props) {
   const [mode, setMode] = useState<Mode>('login')
   const [step, setStep] = useState<'credentials' | 'totp'>('credentials')
   const [username, setUsername] = useState('')
@@ -74,7 +80,7 @@ export function AuthPage({ onAuthenticated }: Props) {
       <Card className="auth-card">
         <div className="auth-brand">
           <span className="ship-logo ship-logo-lg" aria-hidden="true" />
-          <span>Ship</span>
+          <span>{workspaceName}</span>
         </div>
         <H3>Two-factor authentication</H3>
         <form className="auth-form" onSubmit={(event: FormEvent) => { event.preventDefault(); submitCode(code) }}>
@@ -108,16 +114,17 @@ export function AuthPage({ onAuthenticated }: Props) {
     <Card className="auth-card">
       <div className="auth-brand">
         <span className="ship-logo ship-logo-lg" aria-hidden="true" />
-        <span>Ship</span>
+        <span>{workspaceName}</span>
       </div>
-      <Tabs
+      {note && <p className={Classes.TEXT_MUTED}>{note}</p>}
+      {registrationOpen ? <Tabs
         id="auth-mode"
         selectedTabId={mode}
         onChange={(id) => { setMode(id as Mode); setError(null) }}
       >
         <Tab id="login" title="Log in" />
         <Tab id="register" title="Register" />
-      </Tabs>
+      </Tabs> : <H3>Log in</H3>}
       <form className="auth-form" onSubmit={submitCredentials}>
         <FormGroup
           label="Username"

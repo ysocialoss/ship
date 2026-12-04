@@ -5,7 +5,7 @@ import {
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Board } from './Board'
 import { ApiError, projectsApi } from './api'
-import type { User } from './api'
+import type { User, WorkspaceSettings } from './api'
 import { InviteDialog } from './InviteDialog'
 import { PlaneImportDialog } from './PlaneImportDialog'
 import { jobTitle, usePlaneImport } from './planeImport'
@@ -16,6 +16,8 @@ import { ModulesView } from './Modules'
 import { CreateProjectDialog, ProjectsDialog } from './ProjectViews'
 import { parseRoute, projectPath, projectViews } from './routing'
 import type { Route } from './routing'
+import { unsavedCodes as unsavedCodesText, useLeaveGuard } from './leaveGuard'
+import { SettingsDialog } from './SettingsDialog'
 import { TwoFactorSettings } from './TwoFactorSettings'
 import { applyOps, assignablePeople, canEdit, diffProjectData, importLocalWorkspace } from './workspace'
 import type { Invite, Project, ProjectData } from './workspace'
@@ -43,14 +45,19 @@ type AppProps = {
   /** Offer two-factor setup right after sign-in. */
   promptTotp: boolean
   onPromptTotpClose: () => void
+  settings: WorkspaceSettings
+  onSettingsChange: (settings: WorkspaceSettings) => void
 }
 
-function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose }: AppProps) {
+function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose, settings, onSettingsChange }: AppProps) {
   const systemDarkMode = useSyncExternalStore(darkPreference.subscribe, darkPreference.getSnapshot)
   const isDesktop = useSyncExternalStore(desktopLayout.subscribe, desktopLayout.getSnapshot)
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null)
   const [appearance, setAppearance] = useState<(typeof appearanceOptions)[number]['id']>('system')
   const [profileOpen, setProfileOpen] = useState(false)
+  const [unsavedCodes, setUnsavedCodes] = useState(false)
+  const profileLeave = useLeaveGuard(unsavedCodes, unsavedCodesText)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -219,7 +226,7 @@ function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose }: Ap
           />
           <NavbarHeading className="app-brand">
             <span className="ship-logo" aria-hidden="true" />
-            Ship
+            {settings.workspaceName}
           </NavbarHeading>
         </NavbarGroup>
       </Navbar>
@@ -358,6 +365,9 @@ function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose }: Ap
               placement={isDesktop ? 'top-start' : 'bottom-start'}
               entries={[
                 { id: 'profile', text: 'Profile', icon: 'user', onSelect: () => setProfileOpen(true) },
+                ...(user.isAdmin
+                  ? [{ id: 'workspace', text: 'Workspace settings', icon: 'cog' as const, onSelect: () => setSettingsOpen(true) }]
+                  : []),
                 ...appearanceOptions.map((option, index) => ({
                   id: 'appearance-' + option.id,
                   text: option.label,
@@ -474,27 +484,37 @@ function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose }: Ap
         planeImport={planeImport}
         me={user.username}
       />
-      <Dialog isOpen={profileOpen} onClose={() => setProfileOpen(false)} title="Profile" usePortal={false}>
+      <SettingsDialog
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onSettingsChange={onSettingsChange}
+      />
+      <Dialog isOpen={profileOpen} onClose={() => profileLeave.guard(() => setProfileOpen(false))} title="Profile" usePortal={false}>
         <DialogBody>
           <div className="profile-summary">
             <strong>{user.username}</strong>
             <span className={Classes.TEXT_MUTED}>@{user.username}</span>
           </div>
-          <TwoFactorSettings user={user} onUserChange={onUserChange} />
+          <TwoFactorSettings user={user} onUserChange={onUserChange} onUnsavedCodes={setUnsavedCodes} />
         </DialogBody>
       </Dialog>
+      {profileLeave.alert}
       <Dialog
-        isOpen={promptTotp && !user.totpEnabled}
+        isOpen={promptTotp}
         onClose={onPromptTotpClose}
         title="Secure your account"
         icon="shield"
         canOutsideClickClose={false}
+        // Once it is on, the recovery codes are showing: only "Done" closes it.
+        canEscapeKeyClose={!user.totpEnabled}
+        isCloseButtonShown={!user.totpEnabled}
         usePortal={false}
       >
         <DialogBody>
           <p className="tfa-text">
             Add a second step to sign-in with an authenticator app. It only takes a minute and protects your
-            account if your password is ever leaked.
+            account if your password is ever leaked. If you skip it, you can turn it on later in your profile.
           </p>
           <TwoFactorSettings user={user} onUserChange={onUserChange} startSetup onClose={onPromptTotpClose} />
         </DialogBody>

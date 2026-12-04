@@ -38,6 +38,12 @@ export async function requireAuthAllowingTempPassword(req: Request, res: Respons
   next();
 }
 
+/** Use after requireAuth. */
+export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.auth?.user.isAdmin) throw new HttpError(403, 'Only an admin can do this');
+  next();
+}
+
 async function requireSession(req: Request, res: Response): Promise<void> {
   const auth = await validateSession(req, res);
   if (!auth || !auth.session.mfaVerified) throw new HttpError(401, 'Not authenticated');

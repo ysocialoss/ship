@@ -349,7 +349,7 @@ export function mapPlaneProject(dump: PlaneDump, opts: MapOptions): ImportRows {
     });
     const parts = [htmlToText(issue.description_html) || (issue.description_stripped ?? '').trim()];
     parts.push('---\n' + footer.join('\n'));
-    if (commentText.length) parts.push('— Comments from Plane —\n\n' + commentText.join('\n\n'));
+    if (commentText.length) parts.push('Comments from Plane:\n\n' + commentText.join('\n\n'));
     let description = parts.filter(Boolean).join('\n\n');
     if (description.length > MAX.description) {
       stats.truncated++;

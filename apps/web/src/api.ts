@@ -3,8 +3,11 @@ export type User = {
   id: string
   username: string
   totpEnabled: boolean
+  /** Said no to two-factor before, so don't offer it after sign-in. */
+  totpPromptDismissed: boolean
   /** On a temporary password (e.g. an account made by a Plane import): must pick a new one first. */
   mustChangePassword: boolean
+  isAdmin: boolean
   createdAt: string
 }
 
@@ -46,6 +49,7 @@ export const authApi = {
     request<{ user: User }>('POST', '/password', { currentPassword, newPassword }),
   totpSetup: (password: string) => request<{ secret: string; uri: string }>('POST', '/totp/setup', { password }),
   totpEnable: (code: string) => request<{ recoveryCodes: string[] }>('POST', '/totp/enable', { code }),
+  totpDismissPrompt: () => request<null>('POST', '/totp/dismiss-prompt'),
   totpDisable: (password: string, code: string) => request<null>('POST', '/totp/disable', { password, code }),
   regenerateRecoveryCodes: (password: string, code: string) =>
     request<{ recoveryCodes: string[] }>('POST', '/totp/recovery-codes', { password, code }),
@@ -79,6 +83,7 @@ export const projectsApi = {
 export interface PlanePreview {
   baseUrl: string
   workspace: string
+  canCreateAccounts: boolean
   projects: { id: string; name: string; identifier: string; alreadyInShip: boolean }[]
   /** Workspace members with a suggested ship username; exists says it is already taken by an account. */
   people: { planeId: string; name: string; email: string; username: string; exists: boolean; isYou: boolean }[]
@@ -142,7 +147,39 @@ export const importApi = {
     call<{ job: PlaneImportJob }>('DELETE', '/api/import/plane/' + encodeURIComponent(jobId)),
 }
 
+export type SetupStep = 'workspace' | 'two-factor' | 'projects' | 'teammates' | 'finish'
+
+export interface WorkspaceSettings {
+  workspaceName: string
+  registrationOpen: boolean
+}
+
+export interface SetupStatus extends WorkspaceSettings {
+  complete: boolean
+  adminExists: boolean
+  /** Where to resume; only sent to the signed-in admin. */
+  step?: SetupStep
+}
+
+export const setupApi = {
+  status: () => call<SetupStatus>('GET', '/api/setup'),
+  createAdmin: (code: string, username: string, password: string) =>
+    call<{ user: User }>('POST', '/api/setup/admin', { code, username, password }),
+  saveStep: (step: SetupStep) => call<null>('PATCH', '/api/setup/step', { step }),
+  complete: () => call<null>('POST', '/api/setup/complete'),
+}
+
+export const settingsApi = {
+  update: (patch: Partial<WorkspaceSettings>) => call<WorkspaceSettings>('PATCH', '/api/settings', patch),
+}
+
 export const usersApi = {
+  /** Admin only. The temporary password is returned this once. */
+  create: (username: string) =>
+    call<{ account: { username: string; password: string } }>('POST', '/api/users', { username }),
+  /** Admin only. Signs the person out; the new temporary password is returned this once. */
+  resetPassword: (username: string) =>
+    call<{ account: { username: string; password: string } }>('POST', '/api/users/reset-password', { username }),
   search: (q: string) =>
     call<{ users: { id: string; username: string }[] }>('GET', '/api/users/search?q=' + encodeURIComponent(q)),
 }

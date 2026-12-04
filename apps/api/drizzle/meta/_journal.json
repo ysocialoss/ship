@@ -92,6 +92,20 @@
       "when": 1796304378303,
       "tag": "0012_task_modules",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796307169453,
+      "tag": "0013_instance_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796307958472,
+      "tag": "0014_totp_prompt_dismissed",
+      "breakpoints": true
     }
   ]
 }

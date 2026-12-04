@@ -1,7 +1,10 @@
 import { Button, Callout, Code, FormGroup, H4, InputGroup, Intent, Pre, Tag } from '@blueprintjs/core'
 import { QRCodeSVG } from 'qrcode.react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
+import { copyText, downloadText } from './accountFiles'
 import { ApiError, authApi, type User } from './api'
+import { unsavedCodes, useLeaveGuard } from './leaveGuard'
+import { markSaved, useSaved } from './savedSecrets'
 
 type Props = {
   user: User
@@ -10,6 +13,10 @@ type Props = {
   startSetup?: boolean
   /** Called when the flow returns to idle (finished or cancelled). */
   onClose?: () => void
+  /** Whether recovery codes are showing that were not saved yet. */
+  onUnsavedCodes?: (unsaved: boolean) => void
+  /** Whether this shows a Back button of its own. */
+  onOwnBack?: (shown: boolean) => void
 }
 
 type Step =
@@ -20,7 +27,7 @@ type Step =
   | { kind: 'disable' }
   | { kind: 'regenerate' }
 
-export function TwoFactorSettings({ user, onUserChange, startSetup, onClose }: Props) {
+export function TwoFactorSettings({ user, onUserChange, startSetup, onClose, onUnsavedCodes, onOwnBack }: Props) {
   const [step, setStep] = useState<Step>(startSetup ? { kind: 'password' } : { kind: 'idle' })
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -28,6 +35,22 @@ export function TwoFactorSettings({ user, onUserChange, startSetup, onClose }: P
   const [loading, setLoading] = useState(false)
   const [scanned, setScanned] = useState(false)
   const [showKey, setShowKey] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
+  const codesText = step.kind === 'codes' ? step.recoveryCodes.join('\n') : null
+  const codesSaved = useSaved().has(codesText ?? '')
+  const unsaved = codesText !== null && !codesSaved
+  const leave = useLeaveGuard(unsaved, unsavedCodes, { onReload: true })
+  const ownBack = step.kind === 'scan' && scanned
+
+  useEffect(() => {
+    onUnsavedCodes?.(unsaved)
+    return () => onUnsavedCodes?.(false)
+  }, [unsaved, onUnsavedCodes])
+
+  useEffect(() => {
+    onOwnBack?.(ownBack)
+    return () => onOwnBack?.(false)
+  }, [ownBack, onOwnBack])
 
   function go(next: Step) {
     setStep(next)
@@ -221,15 +244,31 @@ export function TwoFactorSettings({ user, onUserChange, startSetup, onClose }: P
           <Callout intent={Intent.WARNING} icon="warning-sign" title="Save your recovery codes">
             Each code works once if you lose your authenticator. They won&apos;t be shown again.
           </Callout>
-          <Pre className="tfa-codes">{step.recoveryCodes.join('\n')}</Pre>
+          <Pre className="tfa-codes">{codesText}</Pre>
+          {copyFailed && <Callout className="tfa-gap" intent={Intent.WARNING} role="alert">Your browser blocked copying. Download the file instead.</Callout>}
           <div className="tfa-actions">
+            <Button
+              icon="download"
+              text="Download"
+              onClick={() => {
+                downloadText('ship-recovery-codes.txt', `Ship recovery codes for @${user.username}\n${window.location.origin}\n\n${codesText}\n`)
+                markSaved(codesText!)
+              }}
+            />
             <Button
               icon="duplicate"
               text="Copy"
-              onClick={() => void navigator.clipboard.writeText(step.recoveryCodes.join('\n'))}
+              onClick={(event) => {
+                void copyText(codesText!, event.currentTarget.parentElement!).then((ok) => {
+                  setCopyFailed(!ok)
+                  if (ok) markSaved(codesText!)
+                })
+              }}
             />
-            <Button intent={Intent.PRIMARY} text="Done" onClick={() => go({ kind: 'idle' })} />
+            <Button intent={Intent.PRIMARY} text="Done" onClick={() => leave.guard(() => go({ kind: 'idle' }))} />
+            {codesSaved && <Tag minimal intent={Intent.SUCCESS} icon="tick">Saved</Tag>}
           </div>
+          {leave.alert}
         </div>
       )
       break

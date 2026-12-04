@@ -83,7 +83,7 @@ test('work items carry labels, module, due date, assignees and a footer', () => 
   assert.match(parent.description, /^Hello world & co/);
   assert.match(parent.description, /Imported from Plane: WEB-1/);
   assert.match(parent.description, /without a ship account: ghost/);
-  assert.match(parent.description, /Comments from Plane —\n\nanna · 2026-01-02\nLGTM/);
+  assert.match(parent.description, /Comments from Plane:\n\nanna · 2026-01-02\nLGTM/);
   assert.deepEqual(rows.assignees.filter((a) => a.taskId === parent.id).map((a) => a.userId), ['u-anna']);
   assert.equal(rows.stats.unmatchedAssignees, 1);
 });

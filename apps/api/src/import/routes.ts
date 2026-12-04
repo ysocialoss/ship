@@ -1,12 +1,13 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { type Request, Router } from 'express';
 import { z } from 'zod';
+import { createTemporaryAccount } from '../auth/accounts.ts';
 import { HttpError, noStore, requireAuth } from '../auth/middleware.ts';
-import { hashPassword } from '../auth/password.ts';
 import { username as usernameSchema } from '../auth/routes.ts';
 import { db } from '../db/index.ts';
 import { boardColumns, intakeItems, modules, projectMembers, projects, taskAssignees, taskModules, tasks, users } from '../db/schema.ts';
+import { getSettings } from '../setup/settings.ts';
 import {
   type ImportRows, mapPlaneProject, memberName, type PlaneDump, suggestUsername, usernameCandidates,
 } from './mapPlane.ts';
@@ -49,6 +50,8 @@ interface CreatedAccount {
 interface Job {
   id: string;
   userId: string;
+  /** When registration is closed, only admins may create accounts for Plane members. */
+  canCreateAccounts: boolean;
   status: 'running' | 'done' | 'failed' | 'cancelled';
   startedAt: number;
   finishedAt?: number;
@@ -104,6 +107,9 @@ function connect(body: z.infer<typeof connectBody>) {
 }
 
 const userId = (req: Request) => req.auth!.user.id;
+
+const canCreateAccounts = async (req: Request) =>
+  req.auth!.user.isAdmin || (await getSettings()).registrationOpen;
 
 // ---------------------------------------------------------------------------
 // Progress
@@ -303,16 +309,6 @@ async function saveProject(ownerId: string, rows: ImportRows, createdIds: Set<st
 // People: link Plane members to ship accounts, creating placeholder accounts where asked
 // ---------------------------------------------------------------------------
 
-/** No look-alike characters, so the password survives being read out or copied by hand. */
-const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
-const TEMP_PASSWORD_LENGTH = 10;
-
-function temporaryPassword() {
-  let out = '';
-  for (let i = 0; i < TEMP_PASSWORD_LENGTH; i++) out += PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)];
-  return out;
-}
-
 type PersonChoice = z.infer<typeof startBody>['people'][number];
 
 /**
@@ -338,17 +334,16 @@ async function resolvePeople(
     if (job.cancelRequested) throw new CancelledError();
     job.step = `Setting up accounts ${i + 1} of ${wanted.length}`;
     let id = idByName.get(choice.username);
-    if (!id) {
-      const password = temporaryPassword();
-      const [user] = await db
-        .insert(users)
-        .values({ username: choice.username, passwordHash: await hashPassword(password), mustChangePassword: true })
-        .onConflictDoNothing({ target: users.username })
-        .returning({ id: users.id });
-      if (user) {
-        id = user.id;
+    if (!id && !job.canCreateAccounts) {
+      job.accountProblems.push(`@${choice.username} has no account, and only an admin can create one`);
+    } else if (!id) {
+      const account = await createTemporaryAccount(choice.username);
+      if (account) {
+        id = account.id;
         created.add(id);
-        job.accounts.push({ planeName: nameOf.get(choice.planeId) ?? choice.username, username: choice.username, password });
+        job.accounts.push({
+          planeName: nameOf.get(choice.planeId) ?? choice.username, username: choice.username, password: account.password,
+        });
       } else {
         // Taken between the preview and now: link to that account instead of failing the import.
         const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.username, choice.username));
@@ -468,6 +463,7 @@ importRouter.post('/plane/preview', async (req, res) => {
   res.json({
     baseUrl: target.baseUrl,
     workspace: target.workspace,
+    canCreateAccounts: await canCreateAccounts(req),
     people: await previewPeople(client, req.auth!.user.username),
     projects: planeProjects
       .filter((p) => !p.archived_at)
@@ -528,6 +524,7 @@ importRouter.post('/plane', async (req, res) => {
   const body = startBody.parse(req.body);
   const running = [...jobs.values()].find((j) => j.userId === userId(req) && j.status === 'running');
   if (running) throw new HttpError(409, 'An import is already running');
+  const mayCreate = await canCreateAccounts(req);
   const { client } = connect(body);
   let planeProjects;
   try {
@@ -542,6 +539,7 @@ importRouter.post('/plane', async (req, res) => {
   const job: Job = {
     id: randomUUID(),
     userId: userId(req),
+    canCreateAccounts: mayCreate,
     status: 'running',
     startedAt: Date.now(),
     cancelRequested: false,
@@ -578,6 +576,6 @@ importRouter.delete('/plane/:jobId', (req, res) => {
 });
 
 function serializeJob(job: Job) {
-  const { userId: _userId, cancelRequested, ...rest } = job;
+  const { userId: _userId, canCreateAccounts: _can, cancelRequested, ...rest } = job;
   return { ...rest, cancelling: cancelRequested && job.status === 'running', progress: jobProgress(job) };
 }

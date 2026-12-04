@@ -1,5 +1,6 @@
 import { Button, Callout, Classes, Dialog, DialogBody, DialogFooter, Icon } from '@blueprintjs/core'
 import { useState } from 'react'
+import { copyText } from './accountFiles'
 import { ApiError, projectsApi } from './api'
 import { Dropdown } from './Dropdown'
 import { PeoplePicker } from './PeoplePicker'
@@ -67,8 +68,11 @@ export function ShareDialog({ project, currentUsername, onClose, onChange, onUpd
     }
   }
 
-  function copyLink() {
-    void navigator.clipboard?.writeText(`${window.location.origin}/#/project/${project.id}/work-items`)
+  async function copyLink(near: Element) {
+    if (!(await copyText(`${window.location.origin}/#/project/${project.id}/work-items`, near))) {
+      setError('Your browser blocked copying. Copy the address from the address bar instead.')
+      return
+    }
     setCopied(true)
     window.setTimeout(() => setCopied(false), 2000)
   }
@@ -184,7 +188,7 @@ export function ShareDialog({ project, currentUsername, onClose, onChange, onUpd
           )
         }
       >
-        <Button icon={copied ? 'tick' : 'link'} onClick={copyLink}>{copied ? 'Link copied' : 'Copy link'}</Button>
+        <Button icon={copied ? 'tick' : 'link'} onClick={(event) => void copyLink(event.currentTarget.parentElement!)}>{copied ? 'Link copied' : 'Copy link'}</Button>
       </DialogFooter>
     </Dialog>
   )

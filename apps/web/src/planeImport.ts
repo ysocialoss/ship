@@ -14,6 +14,24 @@ export interface PlaneImport {
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
 
+const DISMISSED_KEY = 'ship.dismissedImport'
+
+function isDismissed(jobId: string) {
+  try {
+    return localStorage.getItem(DISMISSED_KEY) === jobId
+  } catch {
+    return false
+  }
+}
+
+function rememberDismissed(jobId: string) {
+  try {
+    localStorage.setItem(DISMISSED_KEY, jobId)
+  } catch {
+    // Storage is blocked: the summary just shows again after a reload.
+  }
+}
+
 /**
  * Owns the Plane import job for the whole app, so it keeps running (and being polled) while the dialog is
  * closed, and picks a running import back up after a reload. Calls onImported as each project lands.
@@ -32,7 +50,9 @@ export function usePlaneImport(onImported: () => void): PlaneImport {
     let active = true
     importApi.planeLatest().then(
       ({ job: latest }) => {
-        if (!active || latest?.status !== 'running') return
+        if (!active || !latest) return
+        // A finished one only matters while it still holds new accounts' passwords nobody has dismissed.
+        if (latest.status !== 'running' && (!latest.accounts.length || isDismissed(latest.id))) return
         for (const p of latest.projects) if (p.shipProjectId) seen.current.add(p.shipProjectId)
         setJob((current) => current ?? latest)
       },
@@ -113,9 +133,10 @@ export function usePlaneImport(onImported: () => void): PlaneImport {
   }, [jobId])
 
   const clear = useCallback(() => {
+    if (jobId && !running) rememberDismissed(jobId)
     setJob((current) => (current?.status === 'running' ? current : null))
     setPollError(null)
-  }, [])
+  }, [jobId, running])
 
   return { job, pollError, start, cancel, clear }
 }
@@ -149,7 +170,7 @@ export interface PersonDraft {
   include: boolean
 }
 
-export type PersonState = 'skip' | 'invalid' | 'you' | 'existing' | 'new' | 'checking'
+export type PersonState = 'skip' | 'invalid' | 'you' | 'existing' | 'new' | 'no-account' | 'checking'
 
 /** Same rules as ship's sign-up (apps/api/src/auth/routes.ts). */
 export const normalizeUsername = (v: string) => v.trim().normalize('NFKC').toLowerCase()

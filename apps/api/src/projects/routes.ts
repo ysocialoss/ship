@@ -2,7 +2,9 @@ import { and, asc, eq, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { type Request, Router } from 'express';
 import { z } from 'zod';
-import { HttpError, noStore, requireAuth } from '../auth/middleware.ts';
+import { createTemporaryAccount, resetToTemporaryPassword } from '../auth/accounts.ts';
+import { HttpError, noStore, requireAdmin, requireAuth } from '../auth/middleware.ts';
+import { username as usernameSchema } from '../auth/routes.ts';
 import { db } from '../db/index.ts';
 import {
   boardColumns,
@@ -650,6 +652,24 @@ projectsRouter.delete('/:projectId/intake/:itemId', async (req, res) => {
 /** Username lookup for the share dialog. Prefix match only; returns nothing else about users. */
 export const usersRouter = Router();
 usersRouter.use(noStore, requireAuth);
+
+/** Creates an account for someone else. The temporary password is returned this once and never again. */
+usersRouter.post('/', requireAdmin, async (req, res) => {
+  const { username } = z.object({ username: usernameSchema }).parse(req.body);
+  const account = await createTemporaryAccount(username);
+  if (!account) throw new HttpError(409, `@${username} is already taken`);
+  res.status(201).json({ account: { username, password: account.password } });
+});
+
+/** For someone who lost their password. Admins change their own, so one can't take over another's account. */
+usersRouter.post('/reset-password', requireAdmin, async (req, res) => {
+  const { username } = z.object({ username: usernameSchema }).parse(req.body);
+  const [user] = await db.select().from(users).where(eq(users.username, username)).limit(1);
+  if (!user) throw new HttpError(404, `There is no account called @${username}`);
+  if (user.isAdmin) throw new HttpError(403, 'An admin’s password can’t be reset here');
+  const password = await resetToTemporaryPassword(user.id);
+  res.json({ account: { username, password } });
+});
 
 usersRouter.get('/search', async (req, res) => {
   const { q } = searchQuery.parse(req.query);

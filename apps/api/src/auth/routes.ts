@@ -14,6 +14,7 @@ import {
   invalidateSession,
   validateSession,
 } from './session.ts';
+import { getSettings } from '../setup/settings.ts';
 import { createTotpSecret, generateRecoveryCodes, hashRecoveryCode, verifyTotp } from './totp.ts';
 
 const LOCKOUT_THRESHOLD = 10;
@@ -46,7 +47,7 @@ const anyPassword = z.string().min(1).max(256);
 /** A 6-digit TOTP code or a recovery code (XXXXX-XXXXX). */
 const secondFactor = z.string().trim().min(6).max(20);
 
-const registerBody = z
+export const registerBody = z
   .object({ username, password: newPassword })
   .refine((b) => b.password.toLowerCase() !== b.username, {
     path: ['password'],
@@ -64,12 +65,14 @@ const changePasswordBody = z.object({ currentPassword: anyPassword, newPassword 
 
 const invalidCredentials = () => new HttpError(401, 'Invalid username or password');
 
-function publicUser(user: User) {
+export function publicUser(user: User) {
   return {
     id: user.id,
     username: user.username,
     totpEnabled: user.totpEnabled,
+    totpPromptDismissed: user.totpPromptDismissed,
     mustChangePassword: user.mustChangePassword,
+    isAdmin: user.isAdmin,
     createdAt: user.createdAt,
   };
 }
@@ -147,6 +150,9 @@ export const authRouter = Router();
 authRouter.use(noStore);
 
 authRouter.post('/register', registerLimiter, async (req, res) => {
+  const settings = await getSettings();
+  if (!settings.setupCompletedAt) throw new HttpError(403, 'Finish setting up Ship first');
+  if (!settings.registrationOpen) throw new HttpError(403, 'Registration is closed. Ask an admin for an account.');
   const body = registerBody.parse(req.body);
   const passwordHash = await hashPassword(body.password);
   const [user] = await db
@@ -263,6 +269,12 @@ authRouter.post('/password', credentialLimiter, requireAuthAllowingTempPassword,
 
 // --- TOTP enrollment -------------------------------------------------------
 
+/** Remembers "Not now", so later sign-ins don't offer two-factor again. */
+authRouter.post('/totp/dismiss-prompt', requireAuth, async (req, res) => {
+  await db.update(users).set({ totpPromptDismissed: true }).where(eq(users.id, auth(req).user.id));
+  res.status(204).end();
+});
+
 /** Step 1: create a secret. Requires the password so a hijacked session can't enroll its own device. */
 authRouter.post('/totp/setup', credentialLimiter, requireAuth, async (req, res) => {
   const { user } = auth(req);
@@ -307,7 +319,7 @@ authRouter.post('/totp/disable', credentialLimiter, requireAuth, async (req, res
   await db.transaction(async (tx) => {
     await tx
       .update(users)
-      .set({ totpEnabled: false, totpSecretEnc: null, totpLastUsedStep: null })
+      .set({ totpEnabled: false, totpSecretEnc: null, totpLastUsedStep: null, totpPromptDismissed: true })
       .where(eq(users.id, user.id));
     await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, user.id));
   });

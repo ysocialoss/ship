@@ -9,6 +9,7 @@ import { projectsRouter, usersRouter } from './src/projects/routes.ts';
 import { deleteExpiredSessions } from './src/auth/session.ts';
 import { pool } from './src/db/index.ts';
 import { env } from './src/env.ts';
+import { announceSetupCode, settingsRouter, setupRouter } from './src/setup/routes.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -22,6 +23,8 @@ app.use(checkOrigin);
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
+app.use('/api/setup', setupRouter);
+app.use('/api/settings', settingsRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/projects', projectsRouter);
 app.use('/api/users', usersRouter);
@@ -57,6 +60,7 @@ cleanup.unref();
 
 const server = app.listen(env.PORT, () => {
   console.log(`API listening on http://localhost:${env.PORT}`);
+  announceSetupCode().catch((err: unknown) => console.error('Could not prepare setup. Are migrations applied?', err));
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

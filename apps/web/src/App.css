@@ -1388,8 +1388,6 @@
 .plane-import-list {
   display: flex;
   flex-direction: column;
-  max-height: 260px;
-  overflow-y: auto;
   margin-bottom: 12px;
   padding: 8px 12px;
   border: 1px solid var(--app-border);
@@ -1493,8 +1491,6 @@
 .plane-people-list {
   display: flex;
   flex-direction: column;
-  max-height: 320px;
-  overflow-y: auto;
   margin-bottom: 12px;
   border: 1px solid var(--app-border);
   border-radius: 6px;
@@ -1555,6 +1551,16 @@
   margin-top: 12px;
 }
 
+.plane-accounts-scroll {
+  overflow-x: auto;
+}
+
+.plane-accounts-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .plane-accounts-table {
   width: 100%;
   margin: 8px 0;
@@ -1577,6 +1583,176 @@
 .plane-import-error {
   color: var(--bp-typography-color-danger-rest);
   font-size: 13px;
+}
+
+/* Setup */
+.setup-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The card never outgrows the window: it scrolls inside, and its action bar stays in view. */
+.setup-card.bp6-card {
+  --setup-pad: 24px;
+  max-width: 600px;
+  max-height: calc(100dvh - 48px);
+  padding: var(--setup-pad);
+  border: 1px solid var(--app-border); /* the inset shadow would be hidden behind the action bar */
+  box-shadow: none;
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  scroll-padding-block-end: 80px; /* keep focused fields clear of the action bar */
+}
+
+/* Without boxes of their own, these let the action bar stick to the whole card. */
+.setup-card form,
+.setup-card section,
+.setup-card .tfa-form,
+.setup-card .setup-choices,
+.setup-card .setup-plane {
+  display: contents;
+}
+
+.setup-card .tfa-actions,
+.setup-plane .bp6-dialog-footer {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: calc(-1 * var(--setup-pad)); /* sticky stops at the card's padding: reach past it */
+  margin: 12px calc(-1 * var(--setup-pad)) calc(-1 * var(--setup-pad));
+  padding: 12px var(--setup-pad);
+  border-block-start: 1px solid var(--app-border);
+  background: var(--bp-surface-background-color-default-rest);
+}
+
+.setup-card .setup-choices > .bp6-button + .bp6-button {
+  margin-block-start: 8px;
+}
+
+@media (max-width: 560px), (max-height: 560px) {
+  .setup-page {
+    padding: 8px;
+  }
+
+  .setup-card.bp6-card {
+    --setup-pad: 16px;
+    max-height: calc(100dvh - 16px);
+  }
+
+  .setup-card .setup-steps {
+    display: none;
+  }
+
+  .setup-card .setup-progress {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-block-end: 12px;
+    clip-path: none;
+    font-size: 13px;
+    white-space: normal;
+  }
+}
+
+.setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 24px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--app-border);
+  list-style: none;
+  font-size: 13px;
+}
+
+.setup-steps li {
+  color: var(--bp-typography-color-muted);
+}
+
+.setup-steps li[aria-current],
+.setup-steps .setup-step-done {
+  color: inherit;
+}
+
+/* On small screens this replaces the list; otherwise it is only for screen readers. */
+.setup-progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.setup-heading:focus {
+  outline: none;
+}
+
+.teammates-add {
+  margin-block-end: 12px;
+}
+
+.setup-existing {
+  margin-block-end: 12px;
+}
+
+.setup-steps li[aria-current] {
+  font-weight: 600;
+}
+
+.setup-steps .setup-step-done::before {
+  content: '✓ ';
+}
+
+.setup-choices {
+  display: grid;
+  gap: 8px;
+}
+
+.setup-plane .bp6-dialog-body {
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+.setup-plane .bp6-dialog-footer-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.setup-plane .bp6-dialog-footer-actions .bp6-button {
+  margin-inline-start: 0;
+}
+
+.setup-card .plane-import-row {
+  flex-wrap: wrap;
+}
+
+.setup-card .plane-import-row strong {
+  min-width: 0;
+}
+
+.setup-card .plane-import-row .bp6-text-muted {
+  white-space: normal;
+}
+
+.setup-summary {
+  margin: 0 0 20px;
+  padding-inline-start: 20px;
+  line-height: 1.8;
+}
+
+.setup-back.bp6-button {
+  margin-block-end: 8px;
+}
+
+.setup-error {
+  margin-block-end: 16px;
+}
+
+.setup-subheading.bp6-heading {
+  margin-block: 24px 12px;
 }
 
 /* ---- Viewport-locked shell: no page scrolling ---------------------------- */

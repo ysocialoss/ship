@@ -11,10 +11,12 @@ type Person = PlanePreview['people'][number]
  * One row per Plane member: the ship username they become. An existing username links that account
  * (they get an invitation); a free one creates an account with a temporary password.
  */
-export function PlanePeopleStep({ people, drafts, me, onChange, onStates }: {
+export function PlanePeopleStep({ people, drafts, me, canCreate, onChange, onStates }: {
   people: Person[]
   drafts: Record<string, PersonDraft>
   me: string
+  /** Whether the importer may create accounts; otherwise people without one are left unassigned. */
+  canCreate: boolean
   onChange: (planeId: string, draft: PersonDraft) => void
   /** Reports each row's state, so the dialog can count new accounts and block invalid names. */
   onStates: (states: Record<string, PersonState>) => void
@@ -42,11 +44,17 @@ export function PlanePeopleStep({ people, drafts, me, onChange, onStates }: {
             person={person}
             draft={drafts[person.planeId]!}
             me={me}
+            canCreate={canCreate}
             onChange={(draft) => onChange(person.planeId, draft)}
             onState={(state) => report(person.planeId, state)}
           />
         ))}
       </div>
+      {!canCreate && (
+        <Callout icon="lock" className="plane-people-note">
+          Only an admin can create accounts here. Work items of people without one stay unassigned.
+        </Callout>
+      )}
       {created > 0 && (
         <Callout icon="key" className="plane-people-note">
           {created === 1 ? '1 new account' : `${created} new accounts`} will be created with a temporary password.
@@ -58,10 +66,11 @@ export function PlanePeopleStep({ people, drafts, me, onChange, onStates }: {
   )
 }
 
-function PersonRow({ person, draft, me, onChange, onState }: {
+function PersonRow({ person, draft, me, canCreate, onChange, onState }: {
   person: Person
   draft: PersonDraft
   me: string
+  canCreate: boolean
   onChange: (draft: PersonDraft) => void
   onState: (state: PersonState) => void
 }) {
@@ -86,10 +95,11 @@ function PersonRow({ person, draft, me, onChange, onState }: {
     }
   }, [draft.include, valid, known, name, me])
 
-  const state: PersonState = !draft.include ? 'skip'
+  const found: PersonState = !draft.include ? 'skip'
     : !valid ? 'invalid'
     : name === me ? 'you'
     : known ?? (lookup?.name === name ? (lookup.exists ? 'existing' : 'new') : 'checking')
+  const state: PersonState = found === 'new' && !canCreate ? 'no-account' : found
 
   useEffect(() => {
     onState(state)
@@ -132,6 +142,8 @@ function StateTag({ state }: { state: PersonState }) {
       return <Tag minimal intent="primary" className="plane-person-tag">You</Tag>
     case 'existing':
       return <Tag minimal intent="primary" className="plane-person-tag">Existing</Tag>
+    case 'no-account':
+      return <Tag minimal intent="warning" className="plane-person-tag">No account</Tag>
     case 'new':
       return <Tag minimal intent="success" className="plane-person-tag">New account</Tag>
     default:

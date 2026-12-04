@@ -32,6 +32,8 @@ export const users = pgTable(
     /** AES-256-GCM encrypted base32 TOTP secret. Set during enrollment, before it is confirmed. */
     totpSecretEnc: text('totp_secret_enc'),
     totpEnabled: boolean('totp_enabled').notNull().default(false),
+    /** The user said no to two-factor (or turned it off), so sign-in doesn't offer it again. */
+    totpPromptDismissed: boolean('totp_prompt_dismissed').notNull().default(false),
     /** Last accepted TOTP time step, to reject replays of the same code. */
     totpLastUsedStep: integer('totp_last_used_step'),
     failedLoginCount: integer('failed_login_count').notNull().default(0),
@@ -41,10 +43,27 @@ export const users = pgTable(
      * Until the owner picks their own password, the account can do nothing but change it.
      */
     mustChangePassword: boolean('must_change_password').notNull().default(false),
+    /** Runs this install: workspace settings and creating accounts. Given to whoever completes first-run setup. */
+    isAdmin: boolean('is_admin').notNull().default(false),
     ...timestamps,
   },
   (t) => [uniqueIndex('users_username_key').on(t.username)],
 );
+
+export const setupSteps = ['workspace', 'two-factor', 'projects', 'teammates', 'finish'] as const;
+export type SetupStep = (typeof setupSteps)[number];
+
+/** One row (id 1, inserted by the migration) with what applies to the whole install. */
+export const instanceSettings = pgTable('instance_settings', {
+  id: integer('id').primaryKey().default(1),
+  workspaceName: text('workspace_name').notNull().default('Ship'),
+  /** Whether anyone who can reach the site may register. Otherwise only admins create accounts. */
+  registrationOpen: boolean('registration_open').notNull().default(false),
+  /** Where the admin is in first-run setup, so a reload resumes there. */
+  setupStep: text('setup_step', { enum: setupSteps }).notNull().default('workspace'),
+  setupCompletedAt: timestamp('setup_completed_at', { withTimezone: true }),
+  ...timestamps,
+});
 
 export const sessions = pgTable(
   'sessions',
