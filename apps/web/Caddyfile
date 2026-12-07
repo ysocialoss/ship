@@ -1,0 +1,29 @@
+# SITE_ADDRESS is a hostname (Caddy then gets a Let's Encrypt certificate and serves HTTPS on
+# 80/443), or ":80" to serve plain HTTP, e.g. behind another reverse proxy or on a LAN.
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM:api:3000}
+	}
+
+	handle {
+		root * /srv
+		# Single-page app: unknown paths such as /setup get index.html.
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Vite fingerprints everything in /assets, so it can be cached forever; index.html never.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@index path / /index.html
+	header @index Cache-Control "no-cache"
+}
