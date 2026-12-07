@@ -1,0 +1,14 @@
+.git
+**/node_modules
+**/dist
+**/dist-ssr
+.turbo
+**/*.tsbuildinfo
+**/*.log
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+.DS_Store

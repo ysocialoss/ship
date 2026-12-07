@@ -2,7 +2,7 @@ import { and, eq, lt, ne } from 'drizzle-orm';
 import type { CookieOptions, Request, Response } from 'express';
 import { db } from '../db/index.ts';
 import { type Session, sessions, type User, users } from '../db/schema.ts';
-import { isProd } from '../env.ts';
+import { secureCookies } from '../env.ts';
 import { randomToken, sha256 } from './crypto.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -12,9 +12,9 @@ const SESSION_RENEW_THRESHOLD = 15 * DAY;
 export const MFA_PENDING_TTL = 10 * 60 * 1000;
 
 // The __Host- prefix makes browsers enforce Secure, Path=/ and no Domain (needs HTTPS).
-export const SESSION_COOKIE = isProd ? '__Host-ship_session' : 'ship_session';
+export const SESSION_COOKIE = secureCookies ? '__Host-ship_session' : 'ship_session';
 
-const baseCookie: CookieOptions = { httpOnly: true, secure: isProd, sameSite: 'lax', path: '/' };
+const baseCookie: CookieOptions = { httpOnly: true, secure: secureCookies, sameSite: 'lax', path: '/' };
 
 export async function createSession(
   req: Request,

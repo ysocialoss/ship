@@ -9,6 +9,7 @@
     "check-types": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
     "start": "node dist/main.js",
+    "migrate": "node dist/src/db/migrate.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio"

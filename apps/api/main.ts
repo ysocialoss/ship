@@ -20,8 +20,14 @@ app.use(express.json({ limit: '16kb' }));
 app.use(cookieParser());
 app.use(checkOrigin);
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true });
+app.get('/api/health', async (_req, res) => {
+  try {
+    await pool.query('select 1');
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Health check: database unreachable', err);
+    res.status(503).json({ ok: false });
+  }
 });
 app.use('/api/setup', setupRouter);
 app.use('/api/settings', settingsRouter);

@@ -22,6 +22,14 @@ const schema = z.object({
   TOTP_ISSUER: z.string().default('Ship'),
   /** Set when running behind a reverse proxy so req.ip and secure cookies work. */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  /**
+   * Whether the session cookie is Secure (HTTPS only, with the __Host- prefix). Defaults to on in
+   * production. Set to "false" only when serving over plain HTTP on a trusted network.
+   */
+  SECURE_COOKIES: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -32,3 +40,4 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProd = env.NODE_ENV === 'production';
+export const secureCookies = env.SECURE_COOKIES ?? isProd;
