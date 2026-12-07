@@ -9,17 +9,25 @@ import { projectsRouter, usersRouter } from './src/projects/routes.ts';
 import { deleteExpiredSessions } from './src/auth/session.ts';
 import { pool } from './src/db/index.ts';
 import { env } from './src/env.ts';
+import { clientIpFromHeader } from './src/net/clientIp.ts';
 import { announceSetupCode, settingsRouter, setupRouter } from './src/setup/routes.ts';
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', env.TRUST_PROXY);
+if (env.CLIENT_IP_HEADER) app.use(clientIpFromHeader(env.CLIENT_IP_HEADER));
 
 app.use(helmet());
 app.use(express.json({ limit: '16kb' }));
 app.use(cookieParser());
 app.use(checkOrigin);
 
+// Liveness: no dependencies, so a database outage never restarts the process.
+app.get('/api/live', (_req, res) => {
+  res.json({ ok: true });
+});
+
+// Readiness: also checks the database.
 app.get('/api/health', async (_req, res) => {
   try {
     await pool.query('select 1');

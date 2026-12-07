@@ -23,6 +23,15 @@ const schema = z.object({
   /** Set when running behind a reverse proxy so req.ip and secure cookies work. */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   /**
+   * Header that carries the real client address, e.g. CF-Connecting-IP behind Cloudflare. Only
+   * trusted when the request comes from a private address. Prefer this over TRUST_PROXY when the
+   * X-Forwarded-For chain is unreliable.
+   */
+  CLIENT_IP_HEADER: z
+    .string()
+    .regex(/^[A-Za-z0-9-]+$/, 'must be a header name')
+    .optional(),
+  /**
    * Whether the session cookie is Secure (HTTPS only, with the __Host- prefix). Defaults to on in
    * production. Set to "false" only when serving over plain HTTP on a trusted network.
    */
