@@ -173,7 +173,25 @@ export const settingsApi = {
   update: (patch: Partial<WorkspaceSettings>) => call<WorkspaceSettings>('PATCH', '/api/settings', patch),
 }
 
+/** An account as the admin view lists it. */
+export type ManagedUser = {
+  id: string
+  username: string
+  isAdmin: boolean
+  totpEnabled: boolean
+  mustChangePassword: boolean
+  /** Locked for a while after too many wrong passwords. */
+  locked: boolean
+  createdAt: string
+  /** Deleted along with the account. */
+  ownedProjects: number
+}
+
 export const usersApi = {
+  /** Admin only. */
+  list: () => call<{ users: ManagedUser[] }>('GET', '/api/users'),
+  /** Admin only. Also deletes the projects the person owns. */
+  remove: (id: string) => call<null>('DELETE', '/api/users/' + encodeURIComponent(id)),
   /** Admin only. The temporary password is returned this once. */
   create: (username: string) =>
     call<{ account: { username: string; password: string } }>('POST', '/api/users', { username }),

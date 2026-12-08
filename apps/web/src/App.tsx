@@ -17,7 +17,7 @@ import { CreateProjectDialog, ProjectsDialog } from './ProjectViews'
 import { parseRoute, projectPath, projectViews } from './routing'
 import type { Route } from './routing'
 import { unsavedCodes as unsavedCodesText, useLeaveGuard } from './leaveGuard'
-import { SettingsDialog } from './SettingsDialog'
+import { AdminDialog } from './AdminDialog'
 import { TwoFactorSettings } from './TwoFactorSettings'
 import { applyOps, assignablePeople, canEdit, diffProjectData, importLocalWorkspace } from './workspace'
 import type { Invite, Project, ProjectData } from './workspace'
@@ -57,7 +57,7 @@ function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose, sett
   const [profileOpen, setProfileOpen] = useState(false)
   const [unsavedCodes, setUnsavedCodes] = useState(false)
   const profileLeave = useLeaveGuard(unsavedCodes, unsavedCodesText)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [adminOpen, setAdminOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -366,7 +366,7 @@ function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose, sett
               entries={[
                 { id: 'profile', text: 'Profile', icon: 'user', onSelect: () => setProfileOpen(true) },
                 ...(user.isAdmin
-                  ? [{ id: 'workspace', text: 'Workspace settings', icon: 'cog' as const, onSelect: () => setSettingsOpen(true) }]
+                  ? [{ id: 'admin', text: 'Admin', icon: 'shield' as const, onSelect: () => setAdminOpen(true) }]
                   : []),
                 ...appearanceOptions.map((option, index) => ({
                   id: 'appearance-' + option.id,
@@ -484,9 +484,10 @@ function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose, sett
         planeImport={planeImport}
         me={user.username}
       />
-      <SettingsDialog
-        isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+      <AdminDialog
+        isOpen={adminOpen}
+        onClose={() => setAdminOpen(false)}
+        me={user.id}
         settings={settings}
         onSettingsChange={onSettingsChange}
       />

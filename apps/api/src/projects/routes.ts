@@ -653,6 +653,40 @@ projectsRouter.delete('/:projectId/intake/:itemId', async (req, res) => {
 export const usersRouter = Router();
 usersRouter.use(noStore, requireAuth);
 
+/** Admin only: every account, with what an admin needs to manage it. */
+usersRouter.get('/', requireAdmin, async (_req, res) => {
+  const rows = await db
+    .select({
+      id: users.id,
+      username: users.username,
+      isAdmin: users.isAdmin,
+      totpEnabled: users.totpEnabled,
+      mustChangePassword: users.mustChangePassword,
+      lockedUntil: users.lockedUntil,
+      createdAt: users.createdAt,
+      ownedProjects: sql<number>`(select count(*)::int from ${projects} where ${projects.ownerId} = ${users.id})`,
+    })
+    .from(users)
+    .orderBy(asc(users.username));
+  const now = Date.now();
+  res.json({
+    users: rows.map(({ lockedUntil, ...u }) => ({ ...u, locked: lockedUntil !== null && lockedUntil.getTime() > now })),
+  });
+});
+
+/**
+ * Admin only: deletes an account. Its sessions, memberships and assignments go with it, and so do
+ * the projects it owns. Admins can't be removed here, which also keeps an admin from removing themselves.
+ */
+usersRouter.delete('/:id', requireAdmin, async (req, res) => {
+  const target = paramId(req, 'id');
+  const [user] = await db.select({ isAdmin: users.isAdmin }).from(users).where(eq(users.id, target)).limit(1);
+  if (!user) throw new HttpError(404, 'That account no longer exists');
+  if (user.isAdmin) throw new HttpError(403, 'An admin can’t be removed here');
+  await db.delete(users).where(and(eq(users.id, target), eq(users.isAdmin, false)));
+  res.status(204).end();
+});
+
 /** Creates an account for someone else. The temporary password is returned this once and never again. */
 usersRouter.post('/', requireAdmin, async (req, res) => {
   const { username } = z.object({ username: usernameSchema }).parse(req.body);

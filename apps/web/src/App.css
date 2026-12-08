@@ -1755,6 +1755,60 @@
   margin-block: 24px 12px;
 }
 
+/* Admin dialog */
+
+.admin-dialog.bp6-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.admin-dialog .admin-body {
+  max-height: min(75vh, 720px);
+  overflow-y: auto;
+}
+
+.admin-people .setup-subheading.bp6-heading:first-child {
+  margin-top: 12px;
+}
+
+.admin-people-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-people-filter {
+  max-width: 200px;
+}
+
+.admin-people-scroll {
+  overflow-x: auto;
+}
+
+.admin-people-table {
+  width: 100%;
+}
+
+.admin-people-table td {
+  vertical-align: middle;
+}
+
+.admin-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.admin-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.admin-error,
+.admin-spinner {
+  margin-block: 8px;
+}
+
 /* ---- Viewport-locked shell: no page scrolling ---------------------------- */
 
 .app-shell > .bp6-navbar {
