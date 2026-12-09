@@ -182,20 +182,24 @@ export type ManagedUser = {
   mustChangePassword: boolean
   /** Locked for a while after too many wrong passwords. */
   locked: boolean
+  /** Can't sign in until an admin reactivates the account. Accounts are never deleted. */
+  retired: boolean
   createdAt: string
-  /** Deleted along with the account. */
-  ownedProjects: number
 }
 
 export const usersApi = {
   /** Admin only. */
   list: () => call<{ users: ManagedUser[] }>('GET', '/api/users'),
-  /** Admin only. Also deletes the projects the person owns. */
-  remove: (id: string) => call<null>('DELETE', '/api/users/' + encodeURIComponent(id)),
+  /** Admin only. Retiring signs the person out and keeps them out; nothing they made is deleted. */
+  setRetired: (id: string, retired: boolean) =>
+    call<null>('PATCH', '/api/users/' + encodeURIComponent(id), { retired }),
+  /** Admin only. Anyone can be made an admin; only you can stop being one, and not as the last admin. */
+  setAdmin: (id: string, isAdmin: boolean) =>
+    call<null>('PATCH', '/api/users/' + encodeURIComponent(id), { isAdmin }),
   /** Admin only. The temporary password is returned this once. */
   create: (username: string) =>
     call<{ account: { username: string; password: string } }>('POST', '/api/users', { username }),
-  /** Admin only. Signs the person out; the new temporary password is returned this once. */
+  /** Admin only, for anyone but yourself. Signs the person out; the new temporary password is returned this once. */
   resetPassword: (username: string) =>
     call<{ account: { username: string; password: string } }>('POST', '/api/users/reset-password', { username }),
   search: (q: string) =>

@@ -490,6 +490,10 @@ function App({ user, onLogout, onUserChange, promptTotp, onPromptTotpClose, sett
         me={user.id}
         settings={settings}
         onSettingsChange={onSettingsChange}
+        onSteppedDown={() => {
+          setAdminOpen(false)
+          onUserChange({ ...user, isAdmin: false })
+        }}
       />
       <Dialog isOpen={profileOpen} onClose={() => profileLeave.guard(() => setProfileOpen(false))} title="Profile" usePortal={false}>
         <DialogBody>

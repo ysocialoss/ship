@@ -60,7 +60,8 @@ export async function validateSession(
     clearSessionCookie(res);
     return null;
   }
-  if (row.session.expiresAt.getTime() <= Date.now()) {
+  // Retiring signs the account out, so this only catches a session created at the same moment.
+  if (row.session.expiresAt.getTime() <= Date.now() || row.user.retiredAt) {
     await invalidateSession(id);
     clearSessionCookie(res);
     return null;

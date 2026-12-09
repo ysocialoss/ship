@@ -45,6 +45,11 @@ export const users = pgTable(
     mustChangePassword: boolean('must_change_password').notNull().default(false),
     /** Runs this install: workspace settings and creating accounts. Given to whoever completes first-run setup. */
     isAdmin: boolean('is_admin').notNull().default(false),
+    /**
+     * Set when an admin retires the account. Accounts are never deleted: a retired one can't sign in,
+     * but its projects, tasks and username stay. An admin can reactivate it.
+     */
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex('users_username_key').on(t.username)],

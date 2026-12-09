@@ -178,8 +178,8 @@ authRouter.post('/login', credentialLimiter, async (req, res) => {
     await burnPasswordCheck(body.password);
     throw invalidCredentials();
   }
-  if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
-    // Same response as a wrong password, so lockout doesn't confirm the account exists.
+  if (user.retiredAt || (user.lockedUntil && user.lockedUntil.getTime() > Date.now())) {
+    // Same response as a wrong password, so lockout or retirement doesn't confirm the account exists.
     await burnPasswordCheck(body.password);
     throw invalidCredentials();
   }

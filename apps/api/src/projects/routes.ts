@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { type Request, Router } from 'express';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import {
   type Project,
   projectMembers,
   projects,
+  sessions,
   taskAssignees,
   taskModules,
   tasks,
@@ -437,7 +438,7 @@ projectsRouter.post('/:projectId/members', async (req, res) => {
   const found = await db
     .select({ id: users.id, username: users.username })
     .from(users)
-    .where(and(inArray(users.username, usernames), ne(users.id, project.ownerId)));
+    .where(and(inArray(users.username, usernames), ne(users.id, project.ownerId), isNull(users.retiredAt)));
   const missing = usernames.filter((u) => !found.some((f) => f.username === u));
   if (missing.length) throw new HttpError(400, `No user named ${missing.map((u) => '@' + u).join(', ')}`);
   await db
@@ -653,7 +654,7 @@ projectsRouter.delete('/:projectId/intake/:itemId', async (req, res) => {
 export const usersRouter = Router();
 usersRouter.use(noStore, requireAuth);
 
-/** Admin only: every account, with what an admin needs to manage it. */
+/** Admin only: every account, retired ones too, with what an admin needs to manage it. */
 usersRouter.get('/', requireAdmin, async (_req, res) => {
   const rows = await db
     .select({
@@ -663,27 +664,74 @@ usersRouter.get('/', requireAdmin, async (_req, res) => {
       totpEnabled: users.totpEnabled,
       mustChangePassword: users.mustChangePassword,
       lockedUntil: users.lockedUntil,
+      retiredAt: users.retiredAt,
       createdAt: users.createdAt,
-      ownedProjects: sql<number>`(select count(*)::int from ${projects} where ${projects.ownerId} = ${users.id})`,
     })
     .from(users)
     .orderBy(asc(users.username));
   const now = Date.now();
   res.json({
-    users: rows.map(({ lockedUntil, ...u }) => ({ ...u, locked: lockedUntil !== null && lockedUntil.getTime() > now })),
+    users: rows.map(({ lockedUntil, retiredAt, ...u }) => ({
+      ...u,
+      locked: lockedUntil !== null && lockedUntil.getTime() > now,
+      retired: retiredAt !== null,
+    })),
   });
 });
 
 /**
- * Admin only: deletes an account. Its sessions, memberships and assignments go with it, and so do
- * the projects it owns. Admins can't be removed here, which also keeps an admin from removing themselves.
+ * Locks the admins' rows and the target's, then checks the caller is still an active admin. Changes
+ * that could leave no active admin run under this lock, so two admins retiring each other (or
+ * stepping down) at the same moment take turns, and the second sees what the first did.
  */
-usersRouter.delete('/:id', requireAdmin, async (req, res) => {
-  const target = paramId(req, 'id');
-  const [user] = await db.select({ isAdmin: users.isAdmin }).from(users).where(eq(users.id, target)).limit(1);
+async function lockAdmins(tx: Tx, actor: string, target: string) {
+  const rows = await tx
+    .select({ id: users.id, isAdmin: users.isAdmin, retiredAt: users.retiredAt })
+    .from(users)
+    .where(or(eq(users.isAdmin, true), inArray(users.id, [actor, target])))
+    .orderBy(asc(users.id))
+    .for('update');
+  const me = rows.find((r) => r.id === actor);
+  if (!me?.isAdmin || me.retiredAt) throw new HttpError(403, 'Only an admin can do this');
+  const user = rows.find((r) => r.id === target);
   if (!user) throw new HttpError(404, 'That account no longer exists');
-  if (user.isAdmin) throw new HttpError(403, 'An admin can’t be removed here');
-  await db.delete(users).where(and(eq(users.id, target), eq(users.isAdmin, false)));
+  return { user, activeAdmins: rows.filter((r) => r.isAdmin && !r.retiredAt) };
+}
+
+const accountPatch = z.union([z.strictObject({ isAdmin: z.boolean() }), z.strictObject({ retired: z.boolean() })]);
+
+/**
+ * Admin only, one change at a time:
+ * - isAdmin: an admin can promote anyone but only step down themselves, and not as the last active admin.
+ * - retired: retiring locks an account for good, until an admin reactivates it. It signs the person
+ *   out; nothing they made is deleted. Admins can retire other admins, but not themselves, so the
+ *   admin doing it always remains.
+ */
+usersRouter.patch('/:id', requireAdmin, async (req, res) => {
+  const target = paramId(req, 'id');
+  const me = userId(req);
+  const patch = accountPatch.parse(req.body);
+  await db.transaction(async (tx) => {
+    const { user, activeAdmins } = await lockAdmins(tx, me, target);
+    if ('isAdmin' in patch) {
+      if (patch.isAdmin) {
+        await tx.update(users).set({ isAdmin: true }).where(eq(users.id, target));
+        return;
+      }
+      if (target !== me) throw new HttpError(403, 'Admins can only step down themselves');
+      if (!activeAdmins.some((a) => a.id !== me)) {
+        throw new HttpError(409, 'Make someone else an admin before stepping down');
+      }
+      await tx.update(users).set({ isAdmin: false }).where(eq(users.id, target));
+    } else if (patch.retired) {
+      if (target === me) throw new HttpError(403, 'You can’t retire your own account');
+      if (user.retiredAt) return;
+      await tx.update(users).set({ retiredAt: new Date() }).where(eq(users.id, target));
+      await tx.delete(sessions).where(eq(sessions.userId, target));
+    } else {
+      await tx.update(users).set({ retiredAt: null }).where(eq(users.id, target));
+    }
+  });
   res.status(204).end();
 });
 
@@ -695,12 +743,13 @@ usersRouter.post('/', requireAdmin, async (req, res) => {
   res.status(201).json({ account: { username, password: account.password } });
 });
 
-/** For someone who lost their password. Admins change their own, so one can't take over another's account. */
+/** For someone who lost their password, admins included. An admin changes their own in their profile. */
 usersRouter.post('/reset-password', requireAdmin, async (req, res) => {
   const { username } = z.object({ username: usernameSchema }).parse(req.body);
   const [user] = await db.select().from(users).where(eq(users.username, username)).limit(1);
   if (!user) throw new HttpError(404, `There is no account called @${username}`);
-  if (user.isAdmin) throw new HttpError(403, 'An admin’s password can’t be reset here');
+  if (user.id === userId(req)) throw new HttpError(403, 'Change your own password in your profile');
+  if (user.retiredAt) throw new HttpError(409, `@${username} is retired. Reactivate the account first.`);
   const password = await resetToTemporaryPassword(user.id);
   res.json({ account: { username, password } });
 });
@@ -716,7 +765,7 @@ usersRouter.get('/search', async (req, res) => {
   const rows = await db
     .select({ id: users.id, username: users.username })
     .from(users)
-    .where(and(sql`${users.username} like ${escaped + '%'}`, ne(users.id, userId(req))))
+    .where(and(sql`${users.username} like ${escaped + '%'}`, ne(users.id, userId(req)), isNull(users.retiredAt)))
     .orderBy(asc(users.username))
     .limit(10);
   res.json({ users: rows });
