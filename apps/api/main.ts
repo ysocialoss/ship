@@ -11,6 +11,8 @@ import { pool } from './src/db/index.ts';
 import { env } from './src/env.ts';
 import { clientIpFromHeader } from './src/net/clientIp.ts';
 import { announceSetupCode, settingsRouter, setupRouter } from './src/setup/routes.ts';
+import { flushWebhooks } from './src/webhooks/deliver.ts';
+import { webhooksRouter } from './src/webhooks/routes.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -43,6 +45,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/projects', projectsRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/import', importRouter);
+app.use('/api/webhooks', webhooksRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });
@@ -79,6 +82,6 @@ const server = app.listen(env.PORT, () => {
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
-    server.close(() => void pool.end());
+    server.close(() => void flushWebhooks(5000).finally(() => pool.end()));
   });
 }

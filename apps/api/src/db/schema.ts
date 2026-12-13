@@ -268,6 +268,37 @@ export const intakeItems = pgTable(
   (t) => [index('intake_items_project_id_idx').on(t.projectId)],
 );
 
+export const webhookEvents = [
+  'project.created',
+  'project.updated',
+  'project.deleted',
+  'task.created',
+  'task.updated',
+  'task.moved',
+  'task.assigned',
+  'task.deleted',
+  'intake.created',
+  'member.invited',
+  'member.joined',
+] as const;
+export type WebhookEventName = (typeof webhookEvents)[number];
+
+/** Addresses the admin wants told about what happens in the workspace, in any project. */
+export const webhooks = pgTable('webhooks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().default(''),
+  /** Encrypted: whoever knows a webhook's URL can post to it. */
+  urlEnc: text('url_enc').notNull(),
+  /** Which of webhookEvents to send. */
+  events: text('events').array().$type<WebhookEventName[]>().notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  /** When something was last sent, and why that failed, or null if it arrived. */
+  lastDeliveryAt: timestamp('last_delivery_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  ...timestamps,
+});
+
+export type Webhook = typeof webhooks.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Session = typeof sessions.$inferSelect;

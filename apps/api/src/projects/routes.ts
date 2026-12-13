@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { and, asc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { type Request, Router } from 'express';
@@ -22,6 +23,7 @@ import {
   taskUrgencies,
   users,
 } from '../db/schema.ts';
+import { dropEdits, emit, emitEdit, projectUrl } from '../webhooks/deliver.ts';
 
 // ---------------------------------------------------------------------------
 // Validation
@@ -207,10 +209,10 @@ async function unassignFromProject(tx: Tx, projectId: string, userId: string) {
 }
 
 /** Visible assignees (owner or accepted members) for each of the given tasks, in assignment order. */
-async function assigneesByTask(project: Project, taskIds: string[]): Promise<Map<string, string[]>> {
+async function assigneesByTask(project: Project, taskIds: string[], on: Tx | typeof db = db): Promise<Map<string, string[]>> {
   const byTask = new Map<string, string[]>();
   if (!taskIds.length) return byTask;
-  const rows = await db
+  const rows = await on
     .select({ taskId: taskAssignees.taskId, userId: taskAssignees.userId })
     .from(taskAssignees)
     .leftJoin(
@@ -277,10 +279,10 @@ async function setModules(tx: Tx, taskId: string, moduleIds: string[]) {
 }
 
 /** Module ids for each of the given tasks, in the order the modules were made. */
-async function modulesByTask(taskIds: string[]): Promise<Map<string, string[]>> {
+async function modulesByTask(taskIds: string[], on: Tx | typeof db = db): Promise<Map<string, string[]>> {
   const byTask = new Map<string, string[]>();
   if (!taskIds.length) return byTask;
-  const rows = await db
+  const rows = await on
     .select({ taskId: taskModules.taskId, moduleId: taskModules.moduleId })
     .from(taskModules)
     .innerJoin(modules, eq(modules.id, taskModules.moduleId))
@@ -299,6 +301,39 @@ const serializeTask = <T extends { id: string }>(t: T, assignees: Map<string, st
 async function serializeOneTask<T extends { id: string }>(project: Project, t: T) {
   return serializeTask(t, await assigneesByTask(project, [t.id]), await modulesByTask([t.id]));
 }
+
+// ---------------------------------------------------------------------------
+// Webhook events
+// ---------------------------------------------------------------------------
+
+/** What every event about a project carries. */
+function eventBase(req: Request, project: Project, view?: 'intake') {
+  const { id, username } = req.auth!.user;
+  return { actor: { id, username }, project: { id: project.id, name: project.name }, url: projectUrl(project.id, view) };
+}
+
+async function columnTitle(columnId: string): Promise<string | undefined> {
+  const [column] = await db.select({ title: boardColumns.title }).from(boardColumns).where(eq(boardColumns.id, columnId));
+  return column?.title;
+}
+
+function emitAssigned(req: Request, project: Project, task: { id: string; title: string }, assigneeIds: string[]) {
+  if (!assigneeIds.length) return;
+  const base = eventBase(req, project);
+  emit(async () => {
+    const people = await db.select({ username: users.username }).from(users).where(inArray(users.id, assigneeIds));
+    return { event: 'task.assigned', ...base, task, people: people.map((p) => p.username) };
+  });
+}
+
+/** The fields of a patch that differ from what was stored, under the names people see. */
+function changedFields<T extends object>(before: T, patch: Partial<T>, labels: Partial<Record<keyof T, string>>): string[] {
+  return (Object.keys(labels) as (keyof T)[])
+    .filter((key) => patch[key] !== undefined && !isDeepStrictEqual(patch[key], before[key]))
+    .map((key) => labels[key]!);
+}
+
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 // ---------------------------------------------------------------------------
 // Routes
@@ -355,6 +390,7 @@ projectsRouter.post('/', async (req, res) => {
       return created;
     }),
   );
+  emit({ event: 'project.created', ...eventBase(req, project!) });
   res.status(201).json({ project: await serializeProject(project!, 'owner') });
 });
 
@@ -369,6 +405,7 @@ projectsRouter.post('/:projectId/invite/accept', async (req, res) => {
     'Invitation',
   );
   const { project, role } = await projectAccess(req, 'read');
+  emit({ event: 'member.joined', ...eventBase(req, project) });
   res.json({ project: await serializeProject(project, role) });
 });
 
@@ -419,12 +456,16 @@ projectsRouter.patch('/:projectId', async (req, res) => {
   const sharing = body.linkAccess !== undefined || body.linkRole !== undefined;
   const { project, role } = await projectAccess(req, sharing ? 'own' : 'edit');
   const [updated] = await db.update(projects).set(body).where(eq(projects.id, project.id)).returning();
+  const changes = changedFields(project, body, { name: 'name', description: 'description' });
+  if (updated && changes.length) emitEdit({ event: 'project.updated', ...eventBase(req, updated), changes });
   res.json({ project: await serializeProject(updated!, role) });
 });
 
 projectsRouter.delete('/:projectId', async (req, res) => {
   const { project } = await projectAccess(req, 'own');
   await db.delete(projects).where(eq(projects.id, project.id));
+  dropEdits(project.id);
+  emit({ event: 'project.deleted', ...eventBase(req, project), url: undefined });
   res.status(204).end();
 });
 
@@ -441,10 +482,15 @@ projectsRouter.post('/:projectId/members', async (req, res) => {
     .where(and(inArray(users.username, usernames), ne(users.id, project.ownerId), isNull(users.retiredAt)));
   const missing = usernames.filter((u) => !found.some((f) => f.username === u));
   if (missing.length) throw new HttpError(400, `No user named ${missing.map((u) => '@' + u).join(', ')}`);
-  await db
+  const invited = await db
     .insert(projectMembers)
     .values(found.map((u) => ({ projectId: project.id, userId: u.id, role: body.role, invitedBy: userId(req) })))
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ userId: projectMembers.userId });
+  if (invited.length) {
+    const people = found.filter((u) => invited.some((i) => i.userId === u.id)).map((u) => u.username);
+    emit({ event: 'member.invited', ...eventBase(req, project), people });
+  }
   res.json({ project: await serializeProject(project, role) });
 });
 
@@ -545,6 +591,10 @@ projectsRouter.post('/:projectId/tasks', async (req, res) => {
       return created!;
     }),
   );
+  const about = { id: task.id, title: task.title };
+  const base = eventBase(req, project);
+  emit(async () => ({ event: 'task.created', ...base, task: about, to: await columnTitle(task.columnId) }));
+  emitAssigned(req, project, about, assigneeIds ?? []);
   res.status(201).json({ task: await serializeOneTask(project, task) });
 });
 
@@ -556,7 +606,17 @@ projectsRouter.patch('/:projectId/tasks/:itemId', async (req, res) => {
   const { assigneeIds, moduleIds, ...fields } = body;
   await assertAssignable(project, assigneeIds);
   const taskId = paramId(req, 'itemId');
-  const task = await db.transaction(async (tx) => {
+  const { task, before } = await db.transaction(async (tx) => {
+    const [stored] = await tx
+      .select()
+      .from(tasks)
+      .where(and(eq(tasks.id, taskId), eq(tasks.projectId, project.id)))
+      .for('update');
+    const before = {
+      task: one(stored ? [stored] : [], 'Task'),
+      assigneeIds: assigneeIds ? (await assigneesByTask(project, [taskId], tx)).get(taskId) ?? [] : [],
+      moduleIds: moduleIds ? (await modulesByTask([taskId], tx)).get(taskId) ?? [] : [],
+    };
     // An assignee- or module-only change still touches the row, so updatedAt moves and a missing task is a 404.
     const rows = await tx
       .update(tasks)
@@ -566,20 +626,42 @@ projectsRouter.patch('/:projectId/tasks/:itemId', async (req, res) => {
     const updated = one(rows, 'Task');
     if (assigneeIds) await setAssignees(tx, project.id, taskId, assigneeIds);
     if (moduleIds) await setModules(tx, taskId, moduleIds);
-    return updated;
+    return { task: updated, before };
   });
+  const about = { id: task.id, title: task.title };
+  const base = eventBase(req, project);
+  if (task.columnId !== before.task.columnId) {
+    emit(async () => ({
+      event: 'task.moved',
+      ...base,
+      task: about,
+      from: await columnTitle(before.task.columnId),
+      to: await columnTitle(task.columnId),
+    }));
+  }
+  const assigned = (assigneeIds ?? []).filter((a) => !before.assigneeIds.includes(a));
+  emitAssigned(req, project, about, assigned);
+  const changes = changedFields(before.task, fields, {
+    title: 'title', description: 'description', labels: 'labels', dueDate: 'due date', urgency: 'urgency', checklist: 'checklist',
+  });
+  if (moduleIds && !sameIds(moduleIds, before.moduleIds)) changes.push('modules');
+  // Being assigned has its own event.
+  if (assigneeIds && before.assigneeIds.some((a) => !assigneeIds.includes(a))) changes.push('assignees');
+  if (changes.length) emitEdit({ event: 'task.updated', ...base, task: about, changes });
   res.json({ task: await serializeOneTask(project, task) });
 });
 
 projectsRouter.delete('/:projectId/tasks/:itemId', async (req, res) => {
   const { project } = await projectAccess(req, 'edit');
-  one(
+  const task = one(
     await db
       .delete(tasks)
       .where(and(eq(tasks.id, paramId(req, 'itemId')), eq(tasks.projectId, project.id)))
-      .returning({ id: tasks.id }),
+      .returning({ id: tasks.id, title: tasks.title }),
     'Task',
   );
+  dropEdits(project.id, task.id);
+  emit({ event: 'task.deleted', ...eventBase(req, project), task });
   res.status(204).end();
 });
 
@@ -622,6 +704,7 @@ projectsRouter.post('/:projectId/intake', async (req, res) => {
   const { project } = await projectAccess(req, 'edit');
   const body = intakeCreate.parse(req.body);
   const [item] = await insertOnce(() => db.insert(intakeItems).values({ ...body, projectId: project.id }).returning());
+  emit({ event: 'intake.created', ...eventBase(req, project, 'intake'), intakeItem: { id: item!.id, title: item!.title } });
   res.status(201).json({ item });
 });
 

@@ -8,8 +8,9 @@ import { unsavedPasswords, useLeaveGuard } from './leaveGuard'
 import { TeammatesForm } from './setup/TeammatesForm'
 import { useTeammates } from './setup/teammates'
 import { WorkspaceForm } from './setup/WorkspaceForm'
+import { WebhooksPanel } from './WebhooksPanel'
 
-type TabId = 'people' | 'workspace'
+type TabId = 'people' | 'workspace' | 'webhooks'
 type Kind = 'reset' | 'retire' | 'reactivate' | 'promote' | 'step-down'
 type Pending = { kind: Kind; user: ManagedUser }
 
@@ -25,7 +26,7 @@ const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Co
 // Alerts open outside the app's element, so they need the theme passed on.
 const alertTheme = () => (document.querySelector('.app-shell.bp6-dark') ? Classes.DARK : undefined)
 
-/** The admin's view: everyone's accounts, and the workspace's settings. */
+/** The admin's view: everyone's accounts, the workspace's settings, and webhooks. */
 export function AdminDialog({ isOpen, onClose, me, settings, onSettingsChange, onSteppedDown }: {
   isOpen: boolean
   onClose: () => void
@@ -63,6 +64,7 @@ export function AdminDialog({ isOpen, onClose, me, settings, onSettingsChange, o
               title="Workspace"
               panel={<WorkspaceForm settings={settings} submitText="Save" onSaved={onSettingsChange} />}
             />
+            <Tab id="webhooks" title="Webhooks" panel={isOpen ? <WebhooksPanel /> : undefined} />
           </Tabs>
         </DialogBody>
       </Dialog>
