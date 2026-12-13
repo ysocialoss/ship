@@ -8,6 +8,7 @@ import { username as usernameSchema } from '../auth/routes.ts';
 import { db } from '../db/index.ts';
 import { boardColumns, intakeItems, modules, projectMembers, projects, taskAssignees, taskModules, tasks, users } from '../db/schema.ts';
 import { getSettings } from '../setup/settings.ts';
+import { emit, projectUrl } from '../webhooks/deliver.ts';
 import {
   type ImportRows, mapPlaneProject, memberName, type PlaneDump, suggestUsername, usernameCandidates,
 } from './mapPlane.ts';
@@ -398,6 +399,16 @@ async function runJob(
         // Accounts made by this import join directly; only existing people get an invitation.
         rows.stats.invites = rows.invites.filter((i) => !createdIds.has(i.userId)).length;
         await saveProject(job.userId, rows, createdIds);
+        // One event for the whole project, not one for each imported item.
+        emit(async () => {
+          const [importer] = await db.select({ username: users.username }).from(users).where(eq(users.id, job.userId));
+          return {
+            event: 'project.created',
+            actor: { id: job.userId, username: importer?.username ?? '' },
+            project: { id: rows.project.id, name: rows.project.name },
+            url: projectUrl(rows.project.id),
+          };
+        });
         Object.assign(progress, {
           ...clear, status: 'done', step: 'Imported', progress: 1, shipProjectId: rows.project.id, stats: rows.stats,
         });

@@ -38,6 +38,15 @@ Then open `PUBLIC_URL` and follow `/setup`. Every setting is explained in `.env.
 
 The API applies pending database migrations each time it starts. Data lives in the `postgres_data` volume and Caddy's certificates in `caddy_data`. Back up the volume and `TOTP_ENCRYPTION_KEY`, for example with `docker compose -f docker-compose.prod.yml exec postgres pg_dump -U ship ship > ship.sql`. To update, `git pull` and run the `up -d --build` command again.
 
+## Webhooks
+
+Ship can post to Discord or any other service when something happens. As an admin, open **Admin → Webhooks** in the account menu, add a URL and tick the events to send. **Test** sends a test message and shows what went wrong if it doesn't arrive.
+
+- **Discord:** in the channel's settings, open **Integrations → Webhooks**, create one and paste its URL. Ship recognises Discord URLs and sends embeds.
+- **Anything else** gets one `POST` per event with a JSON body: `id`, `event` (such as `task.moved`), `createdAt`, `actor`, and where they apply `project`, `task`, `intakeItem`, `changes`, `from`, `to`, `people` and `url`. Any 2xx answer counts as delivered.
+
+A webhook covers every project in the workspace, private ones included. Edits are collected for 20 seconds and sent as one event. Failed deliveries are retried up to three times; events still waiting when the API stops or crashes can be lost. URLs are stored encrypted with `TOTP_ENCRYPTION_KEY` and never shown again in full. Links in messages use the first address in `ALLOWED_ORIGINS`.
+
 ## Migrating from Plane
 
 Ship can import projects straight from Plane (self-hosted or Cloud):

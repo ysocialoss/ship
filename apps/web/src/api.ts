@@ -205,3 +205,37 @@ export const usersApi = {
   search: (q: string) =>
     call<{ users: { id: string; username: string }[] }>('GET', '/api/users/search?q=' + encodeURIComponent(q)),
 }
+
+export type WebhookEventName =
+  | 'project.created' | 'project.updated' | 'project.deleted'
+  | 'task.created' | 'task.updated' | 'task.moved' | 'task.assigned' | 'task.deleted'
+  | 'intake.created'
+  | 'member.invited' | 'member.joined'
+
+export type Webhook = {
+  id: string
+  name: string
+  /** The start of the URL. The whole URL is never sent back, since anyone who has it can post to it. */
+  urlHint: string | null
+  discord: boolean
+  events: WebhookEventName[]
+  enabled: boolean
+  lastDeliveryAt: string | null
+  /** Why the last delivery failed, or null if it arrived. */
+  lastError: string | null
+  createdAt: string
+}
+
+export type WebhookInput = { name: string; url: string; events: WebhookEventName[]; enabled: boolean }
+
+const webhookPath = (id: string) => '/api/webhooks/' + encodeURIComponent(id)
+
+/** Admin only. */
+export const webhooksApi = {
+  list: () => call<{ webhooks: Webhook[] }>('GET', '/api/webhooks'),
+  create: (body: Omit<WebhookInput, 'enabled'>) => call<{ webhook: Webhook }>('POST', '/api/webhooks', body),
+  update: (id: string, patch: Partial<WebhookInput>) => call<{ webhook: Webhook }>('PATCH', webhookPath(id), patch),
+  remove: (id: string) => call<null>('DELETE', webhookPath(id)),
+  /** Sends a test message and waits for the answer. */
+  test: (id: string) => call<null>('POST', webhookPath(id) + '/test'),
+}
